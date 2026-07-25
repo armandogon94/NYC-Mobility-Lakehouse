@@ -131,8 +131,15 @@ convention = "numpy"
 # The numbered stages are argparse shims; print() is their legitimate output surface.
 "0*.py" = ["T201", "D103"]
 "tests/**" = ["S101", "D", "ANN", "ARG", "RUF043", "SIM117", "S608", "SIM300", "S603", "E501"]
-"scripts/**" = ["T201", "E402"]                  # operator-facing scripts print; sys.path bootstrap
+"scripts/**" = ["T201", "E402", "E501"]           # operator scripts print; sys.path bootstrap; long caveat strings
 "dashboard/**" = ["T201"]                        # streamlit writes to the page, not stdout
+# bench/ builds SQL by substituting relation NAMES that come from cfg/bench.yaml and
+# lakehouse.layout — never from user input. read_parquet cannot take a bind parameter
+# inside COPY or in a FROM clause, so interpolation is the only mechanism available.
+"bench/backends.py" = ["S608"]
+"bench/ablations.py" = ["S608"]
+"bench/harness.py" = ["S105"]                    # BACKEND_TOKEN is a template marker
+"06_report.py" = ["T201", "D103", "E501"]        # long verbatim footer strings
 # A DQ predicate's docstring states the INVARIANT ("the trip ended after it started"),
 # which is the useful thing to read at the call site. Imperative mood would force
 # "Assert that the trip ended..." on all fourteen and read worse.

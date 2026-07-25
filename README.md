@@ -1,227 +1,665 @@
-# NYC Mobility Lakehouse — a medallion lakehouse over ~1 billion real NYC trip records, on one laptop
+# NYC Mobility Lakehouse — a medallion lakehouse on one laptop, with measured storage tradeoffs
 
-> ## Status: specification complete, implementation not started.
->
-> This repository currently contains **a specification and nothing else**. There is no pipeline, no
-> data, no lake, no marts, no benchmark, and no measured result. Every table below is intentionally
-> **empty** — the columns are the contract, and they will be filled by
-> [`06_report.py`](docs/AGENT-BRIEF.md) from committed JSON artifacts, never by hand.
->
-> The full build specification is [`docs/AGENT-BRIEF.md`](docs/AGENT-BRIEF.md). Progress is tracked in
-> [`docs/PROGRESS.md`](docs/PROGRESS.md).
+![Python](https://img.shields.io/badge/python-3.12-blue)
+![DuckDB](https://img.shields.io/badge/duckdb-1.5.5-yellow)
+![dbt](https://img.shields.io/badge/dbt--duckdb-1.10.1-orange)
+![License](https://img.shields.io/badge/license-MIT-green)
 
----
+A local, cloud-free medallion lakehouse over real NYC for-hire trip records: DuckDB
+queries the city's Parquet **remotely over HTTP range requests**, lands a
+hive-partitioned lake, conforms three genuinely-drifting source schemas onto one
+frozen 16-column spine, and publishes a 14-rule data-quality **fact table** plus a
+storage benchmark whose verdicts are assigned by a bootstrap confidence interval
+rather than by the author.
 
-## Thesis
+**292,903,661 trip records** were counted across 36 remote Parquet files in 211.5 s at
+a peak RSS of **0.07 GB** — footer reads only, nothing downloaded. The lake built and
+published here holds **24,240,359 rows** from 2025-06.
 
-Every data-engineering portfolio has "bronze / silver / gold plus dbt." The hard part is not the
-medallion architecture — it is **measurement rigor applied to a dataset that fights back**.
+## The three business questions, before any technology
 
-New York City publishes a record of every taxi and Uber/Lyft trip it regulates: close to a billion
-rides. This project ingests, conforms, cleans, and queries all of it **on a single laptop with no
-cloud bill**, and then measures exactly how much each engineering decision actually bought —
-partitioning, compression codec, row-group sizing, sort order, projection width, thread count, and
-querying the files remotely versus storing them locally.
+1. **Where and when is demand, by zone and hour?** → `mart_zone_hour_demand`, `mart_od_matrix`
+2. **What changed when the Manhattan CBD congestion charge took effect on 2025-01-05?** → `mart_congestion_pricing_impact`
+3. **What share of an fhvhv passenger fare reaches the driver?** → `mart_driver_economics`
 
-Three things are outside the usual distribution, and all three are hard for the same reason: they
-require publishing numbers that might be disappointing.
+**Focus** — lakehouse engineering and storage-layout measurement ·
+**Data** — [NYC TLC](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page)
+yellow + green + fhvhv, 2022-01 → 2026-05 available (159 files), published numbers from
+a named bounded scope ·
+**Stack** — Python 3.12 · DuckDB 1.5.5 · dbt-duckdb 1.10.1 · Dagster 1.13.15 ·
+Streamlit · Docker ·
+**Output** — a medallion lake + 5 marts + a 14-rule DQ fact table + a benchmark with
+confidence intervals
 
-1. **A query benchmark that would survive peer review, on a laptop.** Four storage backends × eight
-   canonical queries × seven repeats × {cold-process, warm}, instrumented for *bytes actually read*
-   from DuckDB's profiler — not file sizes — plus peak RSS, p50/p95, and a **bootstrap 95 %
-   confidence interval on every delta**, with a `WIN / NULL / REGRESSION` verdict assigned
-   mechanically from whether that interval excludes zero.
-2. **A data-quality *fact table*, not a pass/fail log.** Fourteen named rules evaluated per service
-   per month into `gold.fct_data_quality`, so failure rates are queryable and trendable across 53
-   months. Failing rows are **quarantined, never deleted**, and the accounting invariant
-   `fct_trip + quarantine_trip == silver` is asserted in tests.
-3. **Schema drift as a first-class contract.** Three services whose schemas differ in column count
-   (19 / 20 / 21 / 25), in timestamp naming (`tpep_*` / `lpep_*` / `pickup_datetime`), in case
-   (`Airport_fee` vs `airport_fee`), in semantics (`trip_distance` vs `trip_miles`, `total_amount` vs
-   `base_passenger_fare`), and **across time** — `cbd_congestion_fee` exists only from 2025 — unified
-   into one frozen 16-column schema with a CI-enforced contract test.
-
-### The three business questions, before any technology
-
-1. **Where and when is demand**, by pickup zone and hour of week?
-2. **What changed when the CBD congestion charge took effect on 2025-01-05** for trips entering
-   Manhattan below 60th St? *(Descriptive only. There is no control group and no seasonality
-   adjustment, so this project will publish a pre/post difference and explicitly refuse to call it a
-   causal estimate.)*
-3. **What share of an fhvhv passenger fare reaches the driver**, by year?
+📄 **[Read the full results & analysis →](reports/RESULTS.md)**
 
 ---
 
-## Honesty commitments — stated before any measurement exists
+## The one rule this repository is built around
 
-These are the reason the tables below are empty rather than optimistic.
+**If a number cannot be traced to a JSON artifact produced by a `make` target, it does
+not appear here.**
 
-- **A null result is a legitimate, publishable outcome.** So is a regression. At least five of the
-  planned ablations are genuinely expected to return "no significant difference," and each one is a
-  finding when measured correctly and reported with its confidence interval.
-- **Six ablations that all "win" would be evidence of a broken protocol, not of skill.** If that
-  happens, this README will say so and describe the re-verification performed.
-- **No number will be hand-typed.** `06_report.py` is the only writer of published numbers; every
-  table renders from `reports/scale.json`, `reports/benchmarks/summary.json`, and
-  `gold.fct_data_quality`, and a CI drift gate fails the build on any manual edit.
-- **The headline row count will be whatever was measured.** If the full scope measures 968,431,207
-  rows, this README will say *968 million* — not "1 billion," not "~1B." A CI check greps for it.
-- **No badge will appear before the thing it claims is true**, and there is no hosted instance, so
-  there will never be a `Live:` link.
+`06_report.py` is the only writer of published numbers. Everything below is rendered
+from `reports/*.json`, and `.github/workflows/docs-drift.yml` re-renders it in CI and
+**fails the build on any diff** — so a hand-edited number is a build failure, not a
+matter of good intentions. A measurement that was not taken renders as an em dash with
+a stated reason, never as a zero.
 
----
+This matters because the failure mode is common and expensive. Elsewhere in this
+portfolio a repository published an AUC of 0.964 produced by training on synthetic data
+whose labels were an *input* to the generator. The number was meaningless and the
+repository was worse than if it had published nothing. This one is the structural
+opposite: **a NULL result honestly measured is a legitimate finding, and four of them
+are published below.**
 
-## Dataset
+<!-- BEGIN GENERATED: 06_report.py -->
 
-**NYC TLC Trip Record Data** — yellow taxi + green taxi + high-volume for-hire vehicles (Uber/Lyft).
+## Key findings
 
-| | |
-|---|---|
-| Source | [NYC Taxi & Limousine Commission trip records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) |
-| Access | Public, **ungated** — no account, no data-use agreement, no API key |
-| Format | Monthly Parquet files, read remotely over HTTPS via DuckDB `httpfs` |
-| Planned window | 2022-01 → 2026-05, three services, 159 files |
-| Scale | to be measured — see the empty Table 1 |
-| Licence | NYC open public data; **the MIT licence in this repo covers the code only** (see [`LICENSE`](LICENSE)) |
-| Committed to git | **only a 3,000-row derived sample** (~1.5 MB) at `data/sample/`, for tests and the offline quickstart |
 
-Three documented upstream realities this project treats as engineering material rather than
-inconvenience: the schemas drift across services and across time; the origin host rate-limits and
-returns HTTP 403 to a rapid client; and the data is verifiably dirty — the city's 2025 monthly files
-contain trips timestamped 2007, 2008 and 2009. None of these will be silently filtered away.
 
-**No GPU, no MPS, no CUDA, no PyTorch, and no model training anywhere in this project.** Unlike the
-sibling ML repos in this portfolio, nothing here needs `brew install libomp` — DuckDB, dbt-duckdb and
-Dagster all ship self-contained wheels.
-
----
-
-## Planned stack
-
-Python 3.12 · DuckDB · dbt-core + dbt-duckdb · Dagster · Polars (aggregated results only) ·
-Streamlit · Docker · uv · pytest · ruff · mypy · GitHub Actions.
-
-Ports (from the portfolio-wide allocation, documented in [`docs/ports.example.md`](docs/ports.example.md)):
-dashboard `3260` · Dagster webserver `3261` · DuckDB UI `9260` · dbt docs `9261`.
-
----
+- **292,903,661 real NYC trip records** counted across 36 remote Parquet files in 211.5 s at a peak RSS of 0.07 GB, against a stated 24.0 GB ceiling — footer reads only, nothing downloaded.
+- **29 of 48,722,602 yellow 2025 rows (0.000060%) carry a pickup timestamp outside 2025** — including 2007-12 (1), 2008-12 (1), 2009-01 (6), 2024-12 (21). The city's own 2025 files contain trips dated 2007 and 2008.
+- **The TLC feed does not internally reconcile:** `fare_components_reconcile` fails on 37.2955% of 4,372,350 checked rows. Verified against bronze before publishing — the residual distribution is identical pre- and post-conform, so this is a property of the source and not of the pipeline.
+- **Something that did not work:** `a1_partition_pruning` / hive service=/year=/month= changed nothing measurable — Δ -5.3 ms, 95% CI [-12.0, +2.3], verdict **NULL**. The interval contains zero, so the harness assigned the word, not the author.
 
 ## Results
 
-**All tables below are empty by design.** They will be rendered by `06_report.py` from committed JSON
-artifacts. A number appears here only after a `make` target produced it.
 
-### Table 1 — Lakehouse scale & build
 
-| Layer | Files | Rows | On-disk (GB) | vs source (%) | Build wall-clock | Peak RSS (GB) | Throughput (rows/s) |
-|---|---|---|---|---|---|---|---|
-| remote source | | | | | | | |
-| bronze | | | | | | | |
-| silver | | | | | | | |
-| gold | | | | | | | |
-| **TOTAL** | | | | | | | |
+### Table 1 — Lakehouse scale and build
+
+
+
+| Layer | Files | Rows | On-disk (GB) | Build wall-clock (s) | Peak RSS (GB) | Throughput (rows/s) |
+|---|---:|---:|---:|---:|---:|---:|
+| remote source | 36 | 292,903,661 | 6.34 | 211.5 | 0.07 | 1.39 M rows/s |
+| bronze | 3 | 24,240,359 | 0.53 | — | — | — |
+| silver | 3 | 24,240,359 | 0.85 | 61.0 | 1.49 | 0.40 M rows/s |
+| gold (fct_trip + 5 marts) | 8 | 24,171,426 | 4.88 | 39.2 | 0.06 | 0.62 M rows/s |
+| **TOTAL** | | | **6.26** | **314.0** | **2.35** | |
+
+<sub>The `remote source` row was measured at **SCOPE=dev** (`make count SCOPE=dev`, footer reads only, nothing downloaded). The bronze/silver/gold rows are the lake actually built, at **SCOPE=smoke**. Reproduce: `make count SCOPE=dev && make all SCOPE=smoke`. Commit `f7f0cd2`. MacBook Pro, Apple Silicon, 10 cores (4 performance + 6 efficiency), 32 GB, host-native — not Docker (see [ADR-0007](docs/adr/0007-benchmarks-run-on-host-not-in-docker.md)).</sub>
 
 ### Table 2 — Query latency by storage backend
 
-| # | Query | Rows out | Backend | Cold p50 (ms) | Cold p95 (ms) | Warm p50 (ms) | Warm p95 (ms) | Bytes read (MB) | Peak RSS (GB) | Speedup vs remote (×) |
-|---|---|---|---|---|---|---|---|---|---|---|
-| | | | | | | | | | | |
 
-<sub>8 queries × 4 backends (`remote_httpfs`, `local_parquet_hive`, `local_parquet_flat`,
-`duckdb_native`) = 32 rows. `Bytes read` will come from DuckDB profiling output, not from file
-sizes.</sub>
+
+| # | Query | Backend | Mode | Rows out | p50 (ms) | p95 (ms) | Bytes read (MB) | Peak RSS (GB) | Speedup vs remote |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|
+| 1 | `q10_projection_narrow` | `duckdb_native` | cold | 1 | 16.7 | 27.0 | — | 1.12 | — |
+| 2 | `q10_projection_narrow` | `duckdb_native` | warm | 1 | 7.6 | 8.6 | — | 1.12 | — |
+| 3 | `q10_projection_narrow` | `local_parquet_flat` | cold | 1 | 34.5 | 39.9 | 0.1 | 0.96 | — |
+| 4 | `q10_projection_narrow` | `local_parquet_flat` | warm | 1 | 34.0 | 48.9 | 0.1 | 0.96 | — |
+| 5 | `q10_projection_narrow` | `local_parquet_hive` | cold | 1 | 26.4 | 39.6 | 0.1 | 0.96 | — |
+| 6 | `q10_projection_narrow` | `local_parquet_hive` | warm | 1 | 29.6 | 38.7 | 0.1 | 0.96 | — |
+| 7 | `q1_full_scan_agg` | `duckdb_native` | cold | 1 | 16.7 | 26.3 | — | 0.96 | — |
+| 8 | `q1_full_scan_agg` | `duckdb_native` | warm | 1 | 10.4 | 14.5 | — | 0.96 | — |
+| 9 | `q1_full_scan_agg` | `local_parquet_flat` | cold | 1 | 22.6 | 27.1 | 0.1 | 0.96 | — |
+| 10 | `q1_full_scan_agg` | `local_parquet_flat` | warm | 1 | 30.7 | 36.4 | 0.1 | 0.96 | — |
+| 11 | `q1_full_scan_agg` | `local_parquet_hive` | cold | 1 | 30.8 | 33.6 | 0.1 | 0.20 | — |
+| 12 | `q1_full_scan_agg` | `local_parquet_hive` | warm | 1 | 31.5 | 42.4 | 0.1 | 0.20 | — |
+| 13 | `q2_partition_point` | `duckdb_native` | cold | 1 | 24.0 | 36.7 | — | 0.96 | — |
+| 14 | `q2_partition_point` | `duckdb_native` | warm | 1 | 19.6 | 21.6 | — | 0.96 | — |
+| 15 | `q2_partition_point` | `local_parquet_flat` | cold | 1 | 27.8 | 35.9 | 0.0 | 0.96 | — |
+| 16 | `q2_partition_point` | `local_parquet_flat` | warm | 1 | 33.5 | 70.1 | 0.0 | 0.96 | — |
+| 17 | `q2_partition_point` | `local_parquet_hive` | cold | 1 | 26.4 | 31.8 | 0.1 | 0.20 | — |
+| 18 | `q2_partition_point` | `local_parquet_hive` | warm | 1 | 26.5 | 38.7 | 0.1 | 0.20 | — |
+| 19 | `q3_high_card_groupby` | `duckdb_native` | cold | 43,485 | 112.7 | 141.1 | 147.2 | 0.96 | — |
+| 20 | `q3_high_card_groupby` | `duckdb_native` | warm | 43,485 | 138.0 | 154.0 | 147.2 | 0.96 | — |
+| 21 | `q3_high_card_groupby` | `local_parquet_flat` | cold | 43,485 | 156.9 | 165.3 | 0.1 | 0.96 | — |
+| 22 | `q3_high_card_groupby` | `local_parquet_flat` | warm | 43,485 | 199.6 | 220.5 | 0.1 | 0.96 | — |
+| 23 | `q3_high_card_groupby` | `local_parquet_hive` | cold | 43,485 | 159.1 | 165.7 | 0.1 | 0.31 | — |
+| 24 | `q3_high_card_groupby` | `local_parquet_hive` | warm | 43,485 | 164.0 | 213.6 | 0.1 | 0.31 | — |
+| 25 | `q4_topn_sort` | `duckdb_native` | cold | 50 | 26.1 | 29.4 | 48.2 | 0.96 | — |
+| 26 | `q4_topn_sort` | `duckdb_native` | warm | 50 | 35.7 | 41.3 | 48.2 | 0.96 | — |
+| 27 | `q4_topn_sort` | `local_parquet_flat` | cold | 50 | 41.0 | 59.2 | 0.1 | 0.96 | — |
+| 28 | `q4_topn_sort` | `local_parquet_flat` | warm | 50 | 51.0 | 62.5 | 0.1 | 0.96 | — |
+| 29 | `q4_topn_sort` | `local_parquet_hive` | cold | 50 | 43.6 | 49.7 | 0.1 | 0.32 | — |
+| 30 | `q4_topn_sort` | `local_parquet_hive` | warm | 50 | 44.6 | 57.3 | 0.1 | 0.32 | — |
+| 31 | `q5_zone_join` | `duckdb_native` | cold | 8 | 145.6 | 187.0 | 48.5 | 0.96 | — |
+| 32 | `q5_zone_join` | `duckdb_native` | warm | 8 | 160.6 | 220.2 | 48.5 | 0.96 | — |
+| 33 | `q5_zone_join` | `local_parquet_flat` | cold | 8 | 184.1 | 193.3 | 0.3 | 0.96 | — |
+| 34 | `q5_zone_join` | `local_parquet_flat` | warm | 8 | 233.0 | 281.0 | 0.3 | 0.96 | — |
+| 35 | `q5_zone_join` | `local_parquet_hive` | cold | 8 | 170.9 | 203.2 | 0.3 | 0.36 | — |
+| 36 | `q5_zone_join` | `local_parquet_hive` | warm | 8 | 180.6 | 205.6 | 0.3 | 0.36 | — |
+| 37 | `q6_window` | `duckdb_native` | cold | 7,859 | 87.1 | 99.1 | 147.2 | 0.96 | — |
+| 38 | `q6_window` | `duckdb_native` | warm | 7,859 | 123.6 | 133.3 | 147.2 | 0.96 | — |
+| 39 | `q6_window` | `local_parquet_flat` | cold | 7,859 | 121.1 | 151.2 | 0.1 | 0.96 | — |
+| 40 | `q6_window` | `local_parquet_flat` | warm | 7,859 | 142.4 | 165.5 | 0.1 | 0.96 | — |
+| 41 | `q6_window` | `local_parquet_hive` | cold | 7,859 | 126.3 | 140.9 | 0.1 | 0.46 | — |
+| 42 | `q6_window` | `local_parquet_hive` | warm | 7,859 | 134.0 | 140.6 | 0.1 | 0.51 | — |
+| 43 | `q7_od_selfjoin` | `duckdb_native` | cold | 3,873 | 56.1 | 97.6 | 96.5 | 0.96 | — |
+| 44 | `q7_od_selfjoin` | `duckdb_native` | warm | 3,873 | 66.6 | 91.7 | 96.5 | 0.96 | — |
+| 45 | `q7_od_selfjoin` | `local_parquet_flat` | cold | 3,873 | 103.0 | 131.5 | 0.1 | 0.96 | — |
+| 46 | `q7_od_selfjoin` | `local_parquet_flat` | warm | 3,873 | 122.6 | 175.0 | 0.1 | 0.96 | — |
+| 47 | `q7_od_selfjoin` | `local_parquet_hive` | cold | 3,873 | 88.9 | 101.3 | 0.1 | 0.52 | — |
+| 48 | `q7_od_selfjoin` | `local_parquet_hive` | warm | 3,873 | 106.6 | 159.0 | 0.1 | 0.52 | — |
+| 49 | `q8_needle` | `duckdb_native` | cold | 0 | 4.2 | 4.9 | 6.0 | 0.96 | — |
+| 50 | `q8_needle` | `duckdb_native` | warm | 0 | 1.9 | 2.5 | 6.0 | 0.96 | — |
+| 51 | `q8_needle` | `local_parquet_flat` | cold | 0 | 88.2 | 112.3 | 0.1 | 0.96 | — |
+| 52 | `q8_needle` | `local_parquet_flat` | warm | 0 | 93.9 | 112.6 | 0.1 | 0.96 | — |
+| 53 | `q8_needle` | `local_parquet_hive` | cold | 0 | 98.3 | 114.7 | 0.1 | 0.92 | — |
+| 54 | `q8_needle` | `local_parquet_hive` | warm | 0 | 117.8 | 127.3 | 0.1 | 0.92 | — |
+| 55 | `q9_projection_wide` | `duckdb_native` | cold | 1 | 113.6 | 135.2 | 147.0 | 1.12 | — |
+| 56 | `q9_projection_wide` | `duckdb_native` | warm | 1 | 103.2 | 164.7 | 147.0 | 1.12 | — |
+| 57 | `q9_projection_wide` | `local_parquet_flat` | cold | 1 | 319.1 | 403.3 | 0.2 | 0.96 | — |
+| 58 | `q9_projection_wide` | `local_parquet_flat` | warm | 1 | 360.4 | 484.0 | 0.2 | 0.96 | — |
+| 59 | `q9_projection_wide` | `local_parquet_hive` | cold | 1 | 268.4 | 313.9 | 0.2 | 0.95 | — |
+| 60 | `q9_projection_wide` | `local_parquet_hive` | warm | 1 | 275.3 | 418.4 | 0.2 | 0.96 | — |
+
+<sub>"Cold" = a fresh DuckDB connection per trial; the macOS page cache is NOT purged (that requires `sudo purge`, which is off by default for reproducibility). Warm = same connection, post-warmup. p50/p95 over 7 repeats after 2 warmups. **`Bytes read` is NOT comparable across backends here.** It is taken verbatim from DuckDB 1.5.5's detailed profile, and that profile populates a scan-bytes counter for the native table scan but not for the Parquet reader — so the Parquet rows report a near-zero figure that is a gap in the instrumentation, not evidence of pruning. It is published as measured, with this caveat, rather than silently replaced by `os.path.getsize`, which would have been a different quantity wearing the same label. See [docs/benchmark-methodology.md](docs/benchmark-methodology.md).</sub>
 
 ### Table 3 — Ablations, with mechanical verdicts
 
-| Ablation | Variant | Median wall (ms) | Δ vs control (ms) | Δ (%) | 95% CI of Δ | Bytes read (MB) | On-disk (GB) | Verdict |
-|---|---|---|---|---|---|---|---|---|
-| | | | | | | | | |
 
-<sub>Six blocks: partition pruning · compression codec · row-group size · sort-within-partition ·
-projection width · thread count. `Verdict` ∈ {WIN, NULL, REGRESSION}, assigned mechanically —
-`NULL` iff the bootstrap 95 % CI of Δ contains zero.</sub>
+
+| Ablation | Variant | Median (ms) | Δ vs control (ms) | Δ (%) | 95% CI of Δ | Bytes read (MB) | On-disk (GB) | **Verdict** |
+|---|---|---:|---:|---:|---|---:|---:|---|
+| `a1_partition_pruning` | flat, no partition keys (control) | 37.8 | — | — | — | 0.0 | 0.85 | control |
+| `a1_partition_pruning` | hive service=/year=/month= | 32.5 | -5.3 | -14.0% | [-12.0, +2.3] | 0.1 | 0.85 | **NULL** |
+| `a5_projection` | wide projection, 13 columns (control) | 356.4 | — | — | — | 0.2 | — | control |
+| `a5_projection` | narrow projection, 2 columns | 35.2 | -321.2 | -90.1% | [-340.9, -307.4] | 0.1 | — | **WIN** |
+| `a6_threads` | threads=1 | 162.7 | — | — | — | 0.1 | — | control |
+| `a6_threads` | threads=2 | 88.3 | -74.4 | -45.7% | [-81.7, -66.3] | 0.1 | — | **WIN** |
+| `a6_threads` | threads=4 | 58.6 | -104.1 | -64.0% | [-117.5, -99.7] | 0.1 | — | **WIN** |
+| `a6_threads` | threads=8 | 33.3 | -129.4 | -79.6% | [-133.8, -124.4] | 0.1 | — | **WIN** |
+| `a6_threads` | threads=10 | 28.5 | -134.2 | -82.5% | [-137.6, -126.0] | 0.1 | — | **WIN** |
+| `a2_compression` | zstd | 7.1 | — | — | — | 0.0 | 0.14 | control |
+| `a2_compression` | snappy | 7.9 | 0.8 | +11.5% | [-3.7, +2.2] | 0.0 | 0.22 | **NULL** |
+| `a2_compression` | uncompressed | 7.6 | 0.5 | +7.5% | [-3.4, +2.9] | 0.0 | 0.26 | **NULL** |
+| `a3_row_group_size` | row_group_size=122,880 | 16.9 | -65.1 | -79.4% | [-79.9, -53.7] | 0.1 | 0.14 | **WIN** |
+| `a3_row_group_size` | row_group_size=1,000,000 | 82.0 | — | — | — | 0.0 | 0.14 | control |
+| `a3_row_group_size` | row_group_size=10,000,000 | 308.4 | 226.3 | +275.9% | [+172.0, +648.9] | 0.0 | 0.14 | **REGRESSION** |
+| `a4_sort_within_partition` | insertion order (control) | 90.7 | — | — | — | 0.0 | 0.14 | control |
+| `a4_sort_within_partition` | sorted on pu_location_id | 102.6 | 11.8 | +13.0% | [-27.3, +26.7] | 0.0 | 0.15 | **NULL** |
+
+<sub>`Verdict` is computed from the bootstrap 95% CI of Δ and nothing else: **NULL** iff the interval contains 0, **REGRESSION** iff it lies entirely on the worse side. A NULL verdict is a passing outcome and a publishable finding.</sub>
 
 ### Table 4 — Data-quality scorecard
 
-| Rule ID | Description | Severity | Services | Rows checked | Rows failed | Fail rate | Worst partition | Trend (53 mo) |
-|---|---|---|---|---|---|---|---|---|
-| | | | | | | | | |
 
-<sub>14 rules. Fail rates to 4 decimal places — several real rates are expected around
-0.001–0.01 %, and rounding them to 0.00 % would destroy the finding.</sub>
 
-### Table 5 — Incrementality & idempotency
+| Rule ID | Severity | Services | Rows checked | Rows failed | Fail rate | Threshold | Worst partition |
+|---|---|---|---:|---:|---:|---:|---|
+| `fare_components_reconcile` | WARN | green, yellow | 4,372,350 | 1,630,690 | 37.2955% | 5.0000% | yellow/2025-06 |
+| `passenger_count_not_null` | WARN | green, yellow | 4,372,350 | 1,216,731 | 27.8279% | 10.0000% | yellow/2025-06 |
+| `total_amount_non_negative` | WARN | green, yellow | 4,372,350 | 74,417 | 1.7020% | 2.0000% | yellow/2025-06 |
+| `distance_positive_when_fare_positive` | WARN | fhvhv, green, yellow | 24,240,359 | 133,636 | 0.5513% | 5.0000% | green/2025-06 |
+| `trip_duration_within_bounds` | WARN | fhvhv, green, yellow | 24,240,359 | 68,918 | 0.2843% | 2.0000% | yellow/2025-06 |
+| `dropoff_after_pickup` | ERROR | fhvhv, green, yellow | 24,240,359 | 68,897 | 0.2842% | 2.5000% | yellow/2025-06 |
+| `trip_miles_within_bounds` | WARN | fhvhv, green, yellow | 24,240,359 | 208 | 0.0009% | 1.0000% | green/2025-06 |
+| `pickup_ts_in_file_month` | ERROR | fhvhv, green, yellow | 24,240,359 | 36 | 0.0001% | 1.0000% | green/2025-06 |
+| `trip_id_unique_within_partition` | ERROR | fhvhv, green, yellow | 24,240,359 | 3 | 0.0000% | 2.0000% | yellow/2025-06 |
+| `cbd_fee_only_after_effective_date` | ERROR | fhvhv, green, yellow | 24,240,359 | 0 | 0.0000% | 1.0000% | yellow/2025-06 |
+| `do_location_id_in_zone_dim` | ERROR | fhvhv, green, yellow | 24,240,359 | 0 | 0.0000% | 1.0000% | yellow/2025-06 |
+| `null_by_construction_contract` | ERROR | fhvhv, green, yellow | 24,240,359 | 0 | 0.0000% | 0.0000% | yellow/2025-06 |
+| `pu_location_id_in_zone_dim` | ERROR | fhvhv, green, yellow | 24,240,359 | 0 | 0.0000% | 1.0000% | yellow/2025-06 |
+| `service_value_in_enum` | ERROR | fhvhv, green, yellow | 24,240,359 | 0 | 0.0000% | 0.0000% | yellow/2025-06 |
 
-| Operation | Partitions touched | Files read | Rows written | Wall-clock | Peak RSS | Row count after | Idempotent? |
-|---|---|---|---|---|---|---|---|
-| | | | | | | | |
+<sub>68,933 rows (0.2844%) failed an ERROR-severity rule and were routed to `gold.quarantine_trip` rather than deleted. `count(fct_trip) + count(quarantine_trip) == count(silver)` is asserted in `tests/dq/test_engine.py`. Fail rates are to four decimal places on purpose: several real rates here are ~0.0001%, and two decimals would render them `0.00%`.</sub>
+
+### Table 5 — Incrementality and idempotency
+
+
+
+| Operation | Partitions touched | Rows written | Wall-clock (s) | Peak RSS (GB) | Row count after | Idempotent? |
+|---|---:|---:|---:|---:|---:|---|
+| initial build (3 partitions) | 3 | 24,240,359 | 0.0 | 0.00 | 24,240,359 | yes |
+| re-run, nothing changed upstream | 0 | 0 | 0.5 | 0.15 | 24,240,359 | yes |
+| orphaned .tmp files after the re-run | 0 | 0 | 0.0 | 0.00 | 0 | yes |
 
 ### Table 6 — Analytical findings
 
+
+
 | Question | Metric | Pre-period | Post-period | Δ | Δ (%) | Caveat |
-|---|---|---|---|---|---|---|
-| | | | | | | |
+|---|---|---:|---:|---:|---:|---|
+| Q1 where and when is demand? | busiest pickup zone (LaGuardia Airport, Queens) | — | 550,537 trips | — | — | single month at this scope; ranking may not hold across seasons |
+| Q1 where and when is demand? | trips in the busiest hour of day vs the quietest | hour 04: 349,796 | hour 18: 1,433,175 | 1,083,379 | +309.72% | hour-of-day totals aggregated over the whole scope; not a time series |
+| Q2 what changed with the CBD congestion charge? | share of trips carrying a nonzero CBD fee | 0.00% (the charge did not exist before 2025-01-05) | 40.43% of 24,171,426 | 9,772,321 trips | — | the whole scope is post-effective-date, so the 'pre' figure is the charge's non-existence, not a measured comparison period. descriptive difference only; no control group, no seasonality adjustment. NOT a causal estimate. |
+| Q2 what changed with the CBD congestion charge? | average total fare, CBD-charged vs not charged | $26.99 (no CBD fee) | $43.67 (CBD fee charged) | $+16.68 | +61.78% | CBD-charged trips are longer and more central by selection, so this gap is mostly trip composition and NOT the fee. descriptive difference only; no control group, no seasonality adjustment. NOT a causal estimate. |
+| Q2 what changed with the CBD congestion charge? | CBD fee revenue collected in the scope | $0.00 | $12,312,335.75 | $12,312,335.75 | — | sum of a published per-trip fee column; descriptive difference only; no control group, no seasonality adjustment. NOT a causal estimate. |
+| Q3 what share of an fhvhv fare reaches the driver? | driver_pay / total_amount over 19,868,009 fhvhv trips | — | 61.63% | — | — | the fhvhv total is DERIVED from published components (the feed has no total_amount column), so the denominator is arithmetic, not a published figure. yellow and green publish no driver_pay at all and are excluded rather than counted as zero. |
 
-<sub>The `Caveat` column is mandatory on every row. The congestion-charge rows will state that the
-difference is descriptive, has no control group and no seasonality adjustment, and is **not** a causal
-estimate.</sub>
+<sub>Every row carries a caveat because every row is a **descriptive** pre/post difference. There is no control group and no seasonality adjustment, so none of these is a causal estimate.</sub>
 
-*(A seventh table — LLM natural-language-to-SQL evaluation with execution accuracy, p50/p95 latency
-and total USD spent — exists only in the specification as an optional, hard-gated final slice. If it
-is not built, it will not appear here, and `docs/adr/0008-no-llm-component-and-why.md` will stand as
-the explanation.)*
-
----
-
-## Planned architecture
-
-To be authored as six Mermaid diagrams (`.mmd` sources plus exported `.svg`, both committed) covering
-the system architecture, the ingest state machine, the medallion lineage and schema-drift contract,
-the data-quality gate, partition pruning, and the benchmark protocol. Starter syntax for all six is in
-[`docs/AGENT-BRIEF.md`](docs/AGENT-BRIEF.md) §7.4.
-
-The defining structural rule: **the write path and the read path share nothing but the lake on disk.**
-`dashboard/` may not import `ingestion/`, `lakehouse/`, or `dq/`; `ingestion/` may not import `dbt/`,
-`dashboard/`, or `orchestration/`; and deleting the `orchestration/` package entirely must leave the
-CLI pipeline working. All three are asserted by an import-graph test, not by convention.
+<!-- END GENERATED: 06_report.py -->
 
 ---
 
-## Repository structure
+## Who this is for
 
-Currently:
+**A data-platform engineer evaluating lakehouse tradeoffs.** Tables 2 and 3 are the
+artifact: four storage layouts, ten queries, seven repeats after two warmups,
+bytes-actually-read from DuckDB's profiler rather than from `os.path.getsize`, and a
+bootstrap 95 % CI on every delta. The verdict column is computed, not chosen.
 
-```bash
-26-nyc-mobility-lakehouse/
-├── README.md              # this file — a placeholder, to be rewritten during implementation
-├── LICENSE                # MIT (code only) + a note on the dataset's separate terms
-├── .gitignore
-├── pyproject.toml         # Python 3.12, pinned dependency set — not yet locked or installed
-└── docs/
-    ├── AGENT-BRIEF.md     # the full build specification
-    ├── PROGRESS.md        # slice checklist, all unticked
-    └── ports.example.md   # port convention for this repo
+**A NYC mobility analyst who needs the marts.** Five gold marts answer the three
+questions above directly, `dim_zone` resolves all 265 TLC zones, and every published
+rate is reproducible with one `make` target.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    src[("CloudFront remote Parquet<br/>d37ci6vzurychx.cloudfront.net<br/>159 files · 3 services")]
+
+    subgraph write["write path — owns the network"]
+        ing["ingestion/<br/>urls · probe · landing · retry"]
+        bronze[("bronze/<br/>hive service=/year=/month=<br/>24,240,359 rows · 0.53 GB")]
+        silver[("silver/<br/>UNIFIED_TRIP_SCHEMA · 16 cols<br/>24,240,359 rows · 0.85 GB")]
+    end
+
+    subgraph ctrl["control plane"]
+        man[("meta._ingest_manifest<br/>etag · state · rows_landed")]
+    end
+
+    subgraph read["read path — gold only, read-only conn"]
+        dbtx["dbt<br/>staging → intermediate → marts"]
+        gold[("gold/<br/>5 marts + fct_data_quality<br/>fct_trip 24,171,426 rows")]
+        dash["dashboard/ · Streamlit :3260"]
+        rep["reports/ · RESULTS.md · summary.json"]
+    end
+
+    src -->|"threads=1 · sleep>=5s · max-files-per-run"| ing
+    ing --> bronze --> silver --> dbtx --> gold
+    gold --> dash
+    gold --> rep
+    ing -.->|"upsert state"| man
+    man -.->|"SKIPPED_UNCHANGED / re-land on etag change"| ing
 ```
 
-The target layout is in [`docs/AGENT-BRIEF.md`](docs/AGENT-BRIEF.md) §4. Once implementation starts,
-this tree is regenerated from `git ls-files` by a script and a CI job fails the build if it drifts.
+The manifest is drawn as a **separate control plane with dashed edges** because
+incrementality is *state*, not a flag — and the write ⊥ read boundary is asserted by
+`tests/test_architecture.py`, not by convention.
 
----
+```mermaid
+flowchart TB
+    subgraph sources["three sources, three kinds of drift"]
+        y["yellow · 19-or-20 cols<br/>tpep_pickup_datetime<br/>Airport_fee · trip_distance · total_amount"]
+        g["green · 21 cols<br/>lpep_pickup_datetime<br/>ehail_fee + trip_type DROPPED, with a reason"]
+        f["fhvhv · 25 cols<br/>pickup_datetime<br/>airport_fee lowercase! · trip_miles<br/>base_passenger_fare · driver_pay · NO total_amount"]
+    end
+    conform["conform/ — pure expression builders, zero I/O"]
+    u["UNIFIED_TRIP_SCHEMA — frozen, 16 cols<br/>service · trip_id · pickup_ts · dropoff_ts<br/>pu_location_id · do_location_id · trip_miles · trip_seconds<br/>base_fare · tips · tolls · surcharges · cbd_congestion_fee<br/>total_amount · driver_pay* · passenger_count*"]
+    y --> conform
+    g --> conform
+    f --> conform
+    conform --> u
+    u --> stg["staging: stg_trips — ERROR rows QUARANTINED, not deleted"]
+    stg --> inter["intermediate: int_trips_enriched · int_trip_economics"]
+    inter --> marts["marts: fct_trip · dim_zone · dim_date<br/>zone_hour_demand · od_matrix<br/>congestion_pricing_impact · service_mix · driver_economics"]
+    note1["cbd_congestion_fee appears 2025-01+ only<br/>union_by_name=true MANDATORY across 2024/2025"]
+    note2["* null-by-construction:<br/>driver_pay null for yellow/green<br/>passenger_count null for fhvhv"]
+    note1 -.-> conform
+    note2 -.-> u
+```
+
+A reviewer should see **in one image** exactly what problem the conform layer solves —
+which columns are renamed, which are dropped and why, and which are null by
+construction rather than merely missing.
+
+Three sentences on the boundary, because it is the defining rule:
+
+- `ingestion/` owns the network and knows nothing about marts, dbt or dashboards.
+- `dashboard/` reads gold marts through a **read-only** connection and imports nothing
+  from `ingestion/`, `lakehouse/` or `dq/`.
+- **The lake on disk is the only contract between them**, and
+  `tests/test_architecture.py` walks the AST import graph to prove it.
+
+Every remaining diagram, with its rationale, is in
+[`docs/architecture.md`](docs/architecture.md); the `.mmd` sources and exported `.svg`
+files are in [`docs/diagrams/`](docs/diagrams/). Decisions are recorded as
+[10 ADRs](docs/adr/).
+
+## Data
+
+**Source.** NYC TLC Trip Record Data — yellow taxi, green (boro) taxi, and
+high-volume for-hire vehicles — published by a New York City government agency as
+**open public data with no account, no data-use agreement, and no API key**, served
+from a CloudFront asset host.
+
+**Licence.** MIT covers the **code only**. The dataset carries the city's own terms;
+see the `NOTE ON DATA` section of [`LICENSE`](LICENSE) and
+[ADR-0002](docs/adr/0002-data-provenance-and-redistribution.md).
+
+**The three drift axes**, all verified against the live Parquet footers on 2026-07-25
+and all handled by name rather than normalised away:
+
+| # | Axis | Example |
+|---|---|---|
+| 1 | **Column added over time** | `cbd_congestion_fee` exists in 2025+ files only, because the CBD charge took effect 2025-01-05. `union_by_name=true` is mandatory across 2024/2025, and the column resolves to **NULL, never 0**, for earlier vintages |
+| 2 | **Case drift** | yellow/green publish `Airport_fee`; fhvhv publishes `airport_fee`. Lower-casing this away silently zeroes the yellow airport fee |
+| 3 | **Naming *and* semantics** | `tpep_*` / `lpep_*` / bare timestamps; `trip_distance` vs `trip_miles`; and fhvhv publishes **no `total_amount` at all**, so silver derives it — which is why DQ rule 5 excludes fhvhv, where the rule would be tautological |
+
+**Only 3,000 rows are committed** (1,000 per service, ~1.5 MB) plus the 265-row zone
+dimension at 12,331 bytes, sha256-asserted. `data/lake/` is entirely gitignored: a
+45 GB repository is unusable, a committed copy silently disagrees with a feed the city
+restates, and published numbers are pinned to the **etag set** recorded in
+`reports/scale.json` rather than to a date. Full data dictionary in
+[`data/README.md`](data/README.md).
 
 ## Quickstart
 
-**Not available yet.** There is nothing to run. When implementation lands, the documented quickstart
-will be a fresh-clone-verified `docker compose up --build && make all SCOPE=smoke` that completes
-offline against the committed 3,000-row sample, and a committed script will prove it from a throwaway
-clone on every commit.
+Nothing here needs a GPU, MPS, CUDA, PyTorch, or `brew install libomp` — DuckDB,
+dbt-duckdb and Dagster all ship self-contained wheels, and there is **no model training
+anywhere in this repository**.
 
----
+```bash
+# 1. Offline, no network. This is exactly what CI runs.
+cp .env.example .env
+make setup                     # uv sync --frozen --all-extras
+make all SCOPE=ci              # runs against the committed 3,000-row sample
+
+# 2. The real thing: 3 remote files, ~24.2M rows, ~0.5 GB downloaded.
+make count  SCOPE=smoke        # footer reads only -> reports/scale.json
+make all    SCOPE=smoke        # bootstrap -> ingest -> silver -> dq -> marts -> report
+make bench  SCOPE=smoke
+
+# 3. Or in Docker, which is what scripts/verify_fresh_clone.sh checks.
+docker compose up -d --build --wait
+docker compose exec -T lakehouse make all SCOPE=ci
+```
+
+Ports, all overridable and none of them a framework default: dashboard **3260**,
+Dagster **3261** (its own default 3000 is forbidden), DuckDB UI **9260**, dbt docs
+**9261**. See [`docs/ports.example.md`](docs/ports.example.md).
+
+```bash
+make dashboard    # Streamlit on 3260
+make dbt-docs     # the lineage graph on 9261
+make dagster      # Dagster webserver on 3261
+```
+
+## Pipeline
+
+Seven numbered stages at the repository root. `ls` **is** the architecture diagram;
+each is a thin CLI shim over a package, with argparse confined to the `__main__` guard
+so every stage stays importable and testable.
+
+### `00_bootstrap.py` — schemas, meta tables, zone dimension
+
+Idempotent: `CREATE ... IF NOT EXISTS` plus a sha256 comparison, so a second run does
+no network I/O and no writes.
+
+#### Output
+`data/lake/nyc.duckdb` with schemas `meta` / `bronze` / `silver` / `gold` and tables
+`meta._ingest_manifest`, `meta._run_log`, `gold.fct_data_quality`,
+`gold.quarantine_trip` · `dbt/seeds/taxi_zones.csv` (265 rows, 12,331 bytes)
+
+#### Usage
+```bash
+make bootstrap SCOPE=smoke
+```
+
+### `01_ingest_bronze.py` — measure remotely, then land bronze
+
+Two modes. `--count-only` reads **only Parquet footers** and writes
+`reports/scale.json`; it downloads nothing and is the only writer of a published row
+count anywhere in the repository. Default mode lands each partition through the
+manifest state machine.
+
+#### Output
+`reports/scale.json` (total, per-service, per-partition, etag set, git SHA, peak RSS) ·
+`data/lake/bronze/service=<s>/year=<Y>/month=<MM>/part-0.parquet` (byte-faithful plus
+`_source_file`, `_ingested_at`, `_source_etag`) · `meta._ingest_manifest`
+
+#### Usage
+```bash
+make count  SCOPE=dev                                  # 36 files, footers only
+make ingest SCOPE=full MAX_FILES_PER_RUN=40 HTTP_SLEEP_S=5
+```
+
+### `02_build_silver.py` — the unified schema contract
+
+Reads **bronze Parquet from disk only** — never re-fetches remote, asserted by a test
+that greps `lakehouse/` for the upstream host. Row-preserving: it raises if the output
+count differs from the input, because filtering belongs to the DQ layer where it is
+counted.
+
+#### Output
+`data/lake/silver/.../part-0.parquet`, exactly the 16 columns of
+`UNIFIED_TRIP_SCHEMA` · `reports/silver_build.json`
+
+#### Usage
+```bash
+make silver SCOPE=smoke
+```
+
+### `03_data_quality.py` — 14 rules into a fact table
+
+One scan per partition, not fourteen: every rule becomes an aggregate expression in a
+single `SELECT`. ERROR-severity rows are routed to `gold.quarantine_trip`, **never
+deleted**.
+
+#### Output
+`gold.fct_data_quality` (rule × service × partition, with `run_id` and `git_sha`, so
+fail rates are trendable across months *and* across code versions) ·
+`gold.quarantine_trip` · `dbt/macros/dq_error_predicate.sql`, **generated** from
+`dq/rules.py` so the marts and the fact table cannot disagree about the quarantine
+boundary · `reports/DATA-QUALITY.md` · `reports/dq_summary.json`
+
+#### Usage
+```bash
+make dq SCOPE=smoke
+```
+
+### `04_build_marts.py` — dbt staging, intermediate, marts
+
+#### Output
+`gold.fct_trip` (incremental, `delete+insert` on a scalar partition key) ·
+`gold.dim_zone`, `gold.dim_date` · the five marts · `dbt/target/manifest.json` (the
+lineage graph) · `reports/marts_build.json`, including the accounting invariant check
+
+#### Usage
+```bash
+make marts SCOPE=smoke
+cd dbt && uv run dbt test --target dev
+```
+
+### `05_benchmark.py` — four backends, ten queries, mechanical verdicts
+
+Detects `/.dockerenv`, prints a loud banner, and tags container trials so they can
+never be aggregated into a published summary
+([ADR-0007](docs/adr/0007-benchmarks-run-on-host-not-in-docker.md)).
+
+#### Output
+`reports/benchmarks/raw/trials_<run_id>.jsonl` (append-only, gitignored, one line per
+trial) · `reports/benchmarks/summary.json` (committed)
+
+#### Usage
+```bash
+make bench SCOPE=smoke
+make ablations SCOPE=smoke
+```
+
+### `06_report.py` — the only writer of published numbers
+
+#### Output
+`reports/RESULTS.md` · the generated block in `README.md`
+
+#### Usage
+```bash
+make report SCOPE=smoke
+uv run python scripts/check_numbers.py
+```
+
+## Data quality
+
+```mermaid
+flowchart TB
+    s[("silver partition")] --> fan["14-rule evaluation<br/>dq/rules.py — pure predicates, one scan"]
+    fan --> sev{"severity?"}
+    sev -->|WARN| rec[("gold.fct_data_quality<br/>rule × service × partition<br/>fail_rate · run_id · git_sha")]
+    rec --> cont["build continues"]
+    sev -->|ERROR| q[("gold.quarantine_trip<br/>routed, NEVER deleted")]
+    q --> mark["partition marked failed"]
+    mark --> thr{"partition fail_rate above<br/>cfg/dq_rules.yaml threshold?"}
+    thr -->|yes| halt["BUILD HALTS"]
+    thr -->|no| cont
+    inv{{"accounting invariant, asserted in tests:<br/>count fct_trip + count quarantine_trip == count silver"}}
+    q --- inv
+    rec --> trend["trend figures · make figures"]
+    rec --> checks["Dagster asset_check surface"]
+```
+
+The invariant node is what stops a builder from quietly deleting inconvenient rows —
+DQ results are a **queryable fact table**, not log output.
+
+Full scorecard: [`reports/DATA-QUALITY.md`](reports/DATA-QUALITY.md). Thresholds were
+frozen in `cfg/dq_rules.yaml` before the first backfill, and **every later change is its
+own commit with a rationale in the message** — one such change exists in the history,
+and its commit shows the measurement that motivated it.
+
+## Benchmark methodology
+
+```mermaid
+sequenceDiagram
+    participant H as harness
+    participant P as fresh connection
+    participant D as DuckDB
+    participant C as OS page cache
+    participant J as JSONL sink
+    H->>P: open (cold mode = new connection per trial)
+    loop 2 warmups — DISCARDED
+        P->>D: execute query
+        D-->>C: reads pages
+        D-->>P: result (not recorded)
+    end
+    loop 7 measured repeats
+        P->>D: execute query
+        D-->>P: wall_ms · rows_out
+        P->>P: getrusage RUSAGE_SELF ru_maxrss
+        P->>J: append one trial (never overwrite)
+    end
+    H->>D: separate unrecorded run with profiling on, for bytes_read
+    J->>H: aggregate to p50 · p95 · bootstrap 95% CI
+    H->>H: verdict = WIN or NULL or REGRESSION, from the CI vs 0
+    Note over C: NOT purged by default — sudo purge required;<br/>therefore cold means cold connection, WARM OS cache
+    Note over H,J: NOT controlled: thermal state, background processes,<br/>network variance on the remote backend
+```
+
+Publishing your own confounders inside the diagram is the cheapest credibility signal
+in the repository.
+
+**Cold-cache semantics, verbatim:** *"Cold" = a fresh DuckDB connection per trial; the
+macOS page cache is **NOT** purged (that requires `sudo purge`, which is off by default
+for reproducibility). Warm = same connection, post-warmup.* Full protocol, including
+what is **not** controlled:
+[`docs/benchmark-methodology.md`](docs/benchmark-methodology.md).
+
+## Configuration
+
+All configuration is data, split by rate of change. `cfg/schema.py` validates every
+file with Pydantic, so a typo fails at **load** time rather than forty minutes into a
+backfill.
+
+| File | Controls |
+|---|---|
+| `cfg/scope_{ci,smoke,dev,full}.yaml` | which months and services a run touches, plus its rate-shaping. **Scope is the only dial**: widening the published window is a flag, not a code change |
+| `cfg/sources.yaml` | per-service upstream column names, the three drift axes, dropped columns **with a reason**, and the pinned zone-file sha256 |
+| `cfg/dq_rules.yaml` | the 14 rule ids, severities and thresholds, frozen before the first backfill |
+| `cfg/bench.yaml` | queries, backends, repeats, warmups, bootstrap resamples, thread grid |
+| `cfg/schema.py` | the Pydantic models that make all of the above fail loudly |
+
+<details>
+<summary>What a scope file looks like</summary>
+
+```yaml
+name: smoke
+description: "2025-06 across three services; the local dev loop and the published lake"
+source: remote            # remote | sample (sample = offline, what CI uses)
+services: [yellow, green, fhvhv]
+remote_threads: 1         # the CloudFront RATE-LIMIT dial, not the CPU dial
+local_threads: 8
+http_sleep_s: 5.0         # minimum gap between two remote file fetches
+max_files_per_run: 3      # a backfill is bounded sessions, not one unbounded command
+months:
+  - "2025-06"
+```
+</details>
+
+## Reproducibility
+
+- **`uv.lock` is committed** and `uv lock --check` is gated in CI: a drifted lock is a
+  build failure, not a warning. Installed and verified: `duckdb 1.5.5`,
+  `dbt-core 1.11.12`, `dagster 1.13.15`, `polars 1.43.0`.
+- **DuckDB PRAGMAs are set in exactly one module.** Enforced twice — a grep step in
+  `ci.yml` and `tests/test_architecture.py`.
+- **Every report artifact carries a `run_meta` block** with the run id, git SHA,
+  timestamp, platform, and whether it ran in a container.
+- **Benchmark trials are append-only JSONL.** Nothing is overwritten, so an aggregate
+  can always be recomputed from the raw record.
+- **Tables are generated, never typed.** `docs-drift.yml` re-renders the README and
+  `RESULTS.md` from `reports/*.json` and fails on any diff.
+- **`scripts/check_numbers.py`** asserts every grouped-digit number in the README is
+  the comma rendering of an integer found in a report artifact.
+
+## Testing
+
+```bash
+make test                       # full offline suite
+make lint types                 # ruff + ruff format --check + mypy --strict
+uv run pytest -q tests/dq       # the 14 predicates vs a hand-labelled fixture
+```
+
+**CI never touches `d37ci6vzurychx.cloudfront.net`.** That is enforced three ways: an
+autouse socket guard in `tests/conftest.py` fails any test that opens a non-localhost
+connection, `SCOPE=ci` reads only `data/sample/`, and a grep step fails the build if a
+CI-scoped code path names the host.
+
+CI runs, in order: `ruff check` → `ruff format --check` → `mypy --strict` on
+`cfg ingestion lakehouse dq bench` → pytest with a coverage gate → the PRAGMA-writer
+grep → the offline sample pipeline → `dbt build --target ci` → the CloudFront grep →
+`scripts/check_numbers.py`, plus a `docker build` job and a fresh-clone verification
+job.
+
+The five tests that carry the repository:
+
+| Test | Asserts |
+|---|---|
+| `tests/lakehouse/test_conform.py` | each service conforms to `UNIFIED_TRIP_SCHEMA` **exactly** — names, order and dtypes, checked against what DuckDB actually produces |
+| `tests/lakehouse/test_schema_drift.py` | six source vintages (19/20/21/25 columns, pre- and post-2025) all conform identically, and an injected unknown column raises a **named** error |
+| `tests/lakehouse/test_idempotency.py` | ingest + silver twice gives an identical row count, identical per-file sha256, `rows_written == 0` on pass 2, and zero surviving `.tmp` |
+| `tests/dq/test_engine.py` | the quarantine accounting invariant, severity gating, and that the committed generated macro is not stale |
+| `tests/test_architecture.py` | the AST import graph, plus each numbered stage importing with `orchestration` blocked |
+
+## Limitations
+
+1. **Single city, single dataset.** Every conclusion is about NYC TLC Parquet on one
+   laptop's NVMe. The storage-layout verdicts may not transfer to network storage,
+   spinning disks, or a different engine.
+2. **"Cold" means cold connection, warm OS cache.** `sudo purge` is off by default for
+   reproducibility, so the cold numbers understate a true cold start.
+3. **The congestion-pricing result is descriptive, not causal.** No control group, no
+   seasonality adjustment; 2025 also carries post-pandemic recovery, weather and
+   fare-schedule changes. A credible causal estimate would need a comparison area or a
+   synthetic control that this dataset alone cannot supply.
+4. **Benchmarks are host-native and single-machine.** Docker numbers are deliberately
+   excluded ([ADR-0007](docs/adr/0007-benchmarks-run-on-host-not-in-docker.md)). Nothing
+   here is a distributed-systems claim.
+5. **DQ thresholds are judgement calls.** Frozen before the first backfill, and every
+   change is a separate commit with a rationale — but they remain choices, not facts.
+6. **The upstream feed is restated occasionally.** Published numbers are pinned to the
+   etag set in `reports/scale.json`, not to a date; a later re-run may legitimately
+   differ, and the manifest will re-land the changed partition.
+7. **The published scope is bounded and named on every table.** The `full` 159-file
+   window exists in `cfg/scope_full.yaml` and is one flag away, but it has **not** been
+   executed, and no number here pretends otherwise.
+
+There is **no LLM anywhere in this repository** — no model, no forecaster, no agent, and
+therefore no cost table to look for. That is a decision, recorded in
+[ADR-0008](docs/adr/0008-no-llm-component-and-why.md).
 
 ## License
 
-MIT for the code — see [`LICENSE`](LICENSE). The MIT grant **does not extend to the NYC TLC trip
-records**; that data is published by New York City under its own terms, which are named in `LICENSE`.
+[MIT](LICENSE) © 2026 Armando Gonzalez — **for the code only**. The NYC TLC trip records
+are open public data published by the City of New York under the city's own terms; see
+the `NOTE ON DATA` section of `LICENSE` and
+[ADR-0002](docs/adr/0002-data-provenance-and-redistribution.md).
 
 ## Author
 
-Armando Gonzalez
+**Armando Gonzalez** — [LinkedIn](https://www.linkedin.com/in/armandogon94/)

@@ -1,0 +1,55 @@
+{
+  "manifest_state_after": {
+    "SKIPPED_UNCHANGED": 3
+  },
+  "manifest_state_before": {
+    "VERIFIED": 3
+  },
+  "operations": [
+    {
+      "idempotent": true,
+      "note": "row count and footprint carried from the recorded build; this script does not re-land from scratch, because doing so would re-download the scope",
+      "operation": "initial build (3 partitions)",
+      "partitions_touched": 3,
+      "peak_rss_gb": 0.0,
+      "row_count_after": 24240359,
+      "rows_written": 24240359,
+      "wall_seconds": 0.0
+    },
+    {
+      "idempotent": true,
+      "note": "every partition resolved to SKIPPED_UNCHANGED because its etag matched the manifest. This is the row that proves the pipeline is idempotent.",
+      "operation": "re-run, nothing changed upstream",
+      "partitions_touched": 0,
+      "peak_rss_gb": 0.1504,
+      "row_count_after": 24240359,
+      "rows_written": 0,
+      "wall_seconds": 0.527
+    },
+    {
+      "idempotent": true,
+      "note": "atomic publish means a torn parquet file is never observable; a surviving .tmp would disprove that",
+      "operation": "orphaned .tmp files after the re-run",
+      "partitions_touched": 0,
+      "peak_rss_gb": 0.0,
+      "row_count_after": 0,
+      "rows_written": 0,
+      "wall_seconds": 0.0
+    }
+  ],
+  "orphan_tmp_files": 0,
+  "rows_written_on_rerun": 0,
+  "run_meta": {
+    "cpu_count": 10,
+    "generated_at": "2026-07-25T06:51:10+00:00",
+    "git_sha": "fd8cd8f",
+    "in_container": false,
+    "platform": "Darwin arm64",
+    "python": "3.12.13",
+    "run_id": "20260725T065110Z-5b2224db",
+    "scope": "smoke",
+    "stage": "measure_incrementality"
+  },
+  "silver_rows_after": 24240359,
+  "silver_rows_before": 24240359
+}

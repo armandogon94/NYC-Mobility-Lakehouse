@@ -113,7 +113,7 @@ def test_bench_protocol_meets_the_statistical_floor():
     assert bench.repeats >= 7, "p95 over fewer than 7 trials is not a p95 (AC-10)"
     assert bench.warmups >= 1
     assert bench.bootstrap_resamples >= 1000
-    assert len(bench.queries) == 8
+    assert len(bench.queries) == 10
     assert len(bench.backends) == 4
     assert len(bench.ablations) == 6
 

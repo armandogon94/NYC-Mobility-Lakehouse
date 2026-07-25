@@ -34,13 +34,20 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 #: Files whose integers are considered measured. Every one is written by a make
 #: target, never by hand.
+#: Every artifact a make target writes. This list must stay complete: an artifact
+#: missing from it makes genuine measurements look untraceable, which trains the
+#: reader to ignore the check. Kept as globs so a new per-scope artifact is picked
+#: up automatically.
 ARTIFACT_GLOBS: tuple[str, ...] = (
     "reports/scale*.json",
     "reports/lake_size.json",
+    "reports/silver_build.json",
+    "reports/marts_build.json",
     "reports/dq_summary.json",
-    "reports/benchmarks/summary.json",
-    "reports/pipeline_metrics.json",
+    "reports/findings.json",
     "reports/incrementality.json",
+    "reports/ancient_timestamps_*.json",
+    "reports/benchmarks/summary.json",
 )
 
 #: Documents whose grouped-digit numbers must be traceable.
@@ -62,6 +69,31 @@ ALLOWED_LITERALS: dict[str, str] = {
     "1,000,000": "bronze ROW_GROUP_SIZE, declared in ingestion/landing.py",
     "10,000,000": "ablation A3 row-group variant declared in cfg/bench.yaml",
 }
+
+
+def _collect_strings(node: Any, out: set[str]) -> None:
+    """Collect grouped-digit tokens that appear inside artifact STRING values.
+
+    Some measurement scripts render a number into a human-readable string before
+    writing it (``"hour 18: 1,433,175"``). Those numbers are measured — they were
+    produced by a make target — so they are traceable, and the check must see them.
+    Missing this made the first run flag six genuine measurements as untraceable.
+
+    Parameters
+    ----------
+    node
+        Any decoded JSON value.
+    out
+        Accumulator, mutated in place.
+    """
+    if isinstance(node, str):
+        out.update(GROUPED.findall(node))
+    elif isinstance(node, dict):
+        for value in node.values():
+            _collect_strings(value, out)
+    elif isinstance(node, list):
+        for value in node:
+            _collect_strings(value, out)
 
 
 def _collect_ints(node: Any, out: set[int]) -> None:
@@ -102,12 +134,15 @@ def measured_renderings(repo_root: Path = REPO_ROOT) -> tuple[set[str], list[str
         The allowed renderings, and the artifact paths that were found.
     """
     ints: set[int] = set()
+    rendered: set[str] = set()
     found: list[str] = []
     for pattern in ARTIFACT_GLOBS:
         for path in sorted(repo_root.glob(pattern)):
             found.append(str(path.relative_to(repo_root)))
-            _collect_ints(json.loads(path.read_text(encoding="utf-8")), ints)
-    renderings = {f"{n:,}" for n in ints}
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            _collect_ints(payload, ints)
+            _collect_strings(payload, rendered)
+    renderings = {f"{n:,}" for n in ints} | rendered
     # A measured total also licenses its own rounded-down magnitudes in prose
     # ("292.9 million"), but never a rounded-UP one; AC-4 greps for that
     # separately. Only exact comma renderings are permitted here.

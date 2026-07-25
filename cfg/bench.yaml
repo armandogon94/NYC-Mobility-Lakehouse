@@ -20,6 +20,10 @@ queries:
   - q6_window
   - q7_od_selfjoin
   - q8_needle
+  # Q9/Q10 are a matched pair for ablation A5: identical aggregate shape, 13 columns
+  # versus 2. They isolate projection width from query shape.
+  - q9_projection_wide
+  - q10_projection_narrow
 
 backends:
   - remote_httpfs # read_parquet over CloudFront, threads=1

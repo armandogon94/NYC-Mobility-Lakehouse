@@ -2,13 +2,13 @@
   "lake_path": "/Users/armandogonzalez/Downloads/Claude/Deep Research Claude Code/26-nyc-mobility-lakehouse/data/lake",
   "layers": {
     "bronze": {
-      "bytes": 0,
-      "gb": 0.0,
-      "partitions": 0
+      "bytes": 569934669,
+      "gb": 0.5308,
+      "partitions": 3
     },
     "catalogue": {
-      "bytes": 274432,
-      "gb": 0.0003,
+      "bytes": 5242105856,
+      "gb": 4.8821,
       "partitions": 0
     },
     "gold": {
@@ -17,22 +17,22 @@
       "partitions": 0
     },
     "silver": {
-      "bytes": 0,
-      "gb": 0.0,
-      "partitions": 0
+      "bytes": 913091570,
+      "gb": 0.8504,
+      "partitions": 3
     }
   },
   "run_meta": {
     "cpu_count": 10,
-    "generated_at": "2026-07-25T05:25:38+00:00",
-    "git_sha": "1fe2b6e",
+    "generated_at": "2026-07-25T06:54:44+00:00",
+    "git_sha": "fd8cd8f",
     "in_container": false,
     "platform": "Darwin arm64",
     "python": "3.12.13",
-    "run_id": "20260725T052538Z-51665847",
+    "run_id": "20260725T065444Z-77551480",
     "scope": "n/a",
     "stage": "lake_size"
   },
-  "total_bytes": 274432,
-  "total_gb": 0.0003
+  "total_bytes": 6725132095,
+  "total_gb": 6.2633
 }
