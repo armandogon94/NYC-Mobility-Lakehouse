@@ -1,0 +1,23 @@
+# Committed on purpose: it contains no credentials because DuckDB is a file.
+# The path comes from an env var so the same profile serves host and container.
+nyc_mobility:
+  target: dev
+  outputs:
+    ci:
+      type: duckdb
+      path: "{{ env_var('DBT_DUCKDB_PATH', '../data/lake/nyc.duckdb') }}"
+      threads: 2
+      schema: main
+      extensions: []
+    dev:
+      type: duckdb
+      path: "{{ env_var('DBT_DUCKDB_PATH', '../data/lake/nyc.duckdb') }}"
+      threads: 8
+      schema: main
+      extensions: []
+    full:
+      type: duckdb
+      path: "{{ env_var('DBT_DUCKDB_PATH', '../data/lake/nyc.duckdb') }}"
+      threads: 8
+      schema: main
+      extensions: []

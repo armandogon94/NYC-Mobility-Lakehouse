@@ -1,0 +1,29 @@
+{
+  "accounting_invariant_holds": true,
+  "mart_rows": {
+    "dim_date": 30,
+    "dim_zone": 265,
+    "fct_trip": 24171426,
+    "mart_congestion_pricing_impact": 41,
+    "mart_driver_economics": 6,
+    "mart_od_matrix": 389214,
+    "mart_service_mix": 3,
+    "mart_zone_hour_demand": 87313
+  },
+  "peak_rss_gb": 0.0592,
+  "quarantine_rows": 68933,
+  "run_meta": {
+    "cpu_count": 10,
+    "dbt_target": "dev",
+    "generated_at": "2026-07-25T06:35:12+00:00",
+    "git_sha": "0613c2c",
+    "in_container": false,
+    "platform": "Darwin arm64",
+    "python": "3.12.13",
+    "run_id": "20260725T063512Z-6a7efacb",
+    "scope": "smoke",
+    "stage": "build_marts"
+  },
+  "silver_rows": 24240359,
+  "wall_seconds": 39.246
+}

@@ -1,0 +1,179 @@
+#!/usr/bin/env python
+"""Stage 04 — build the dbt marts.
+
+A thin wrapper over ``dbt build``. It exists so the scope flag threads through
+uniformly and so the lake path is passed explicitly rather than depending on the
+caller's working directory — the most common way a "works on my machine" dbt
+project happens.
+
+Output
+------
+``gold.fct_trip``
+    One row per trip. Incremental, ``delete+insert`` keyed on the partition.
+``gold.dim_zone``, ``gold.dim_date``
+    Conformed dimensions.
+``gold.mart_zone_hour_demand``, ``gold.mart_od_matrix``,
+``gold.mart_congestion_pricing_impact``, ``gold.mart_service_mix``,
+``gold.mart_driver_economics``
+    The five marts, one per business question.
+``dbt/target/manifest.json``
+    The lineage graph. ``make dbt-docs`` serves it on port 9261; Dagster derives
+    its asset DAG from the same file.
+``reports/marts_build.json``
+    Row counts per mart, wall clock, and the accounting invariant check.
+
+Usage
+-----
+::
+
+    uv run python 04_build_marts.py --scope smoke
+    uv run python 04_build_marts.py --scope smoke --docs
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import subprocess
+import time
+from pathlib import Path
+
+from lakehouse.cli import add_common_args, build_context, fmt_int
+from lakehouse.runmeta import peak_rss_gb, run_meta, write_json
+from lakehouse.session import session
+
+REPO_ROOT = Path(__file__).resolve().parent
+DBT_DIR = REPO_ROOT / "dbt"
+
+MARTS = (
+    "fct_trip",
+    "dim_zone",
+    "dim_date",
+    "mart_zone_hour_demand",
+    "mart_od_matrix",
+    "mart_congestion_pricing_impact",
+    "mart_service_mix",
+    "mart_driver_economics",
+)
+
+
+def dbt(command: list[str], *, lake_root: Path, db_path: Path) -> int:
+    """Run a dbt command with the lake path injected.
+
+    Parameters
+    ----------
+    command
+        dbt sub-command and flags, e.g. ``["build", "--target", "dev"]``.
+    lake_root
+        Lake root, passed through as the ``lake_path`` dbt var.
+    db_path
+        DuckDB catalogue path, passed through ``DBT_DUCKDB_PATH``.
+
+    Returns
+    -------
+    int
+        dbt's exit code.
+    """
+    env = dict(os.environ, DBT_DUCKDB_PATH=str(db_path))
+    argv = ["uv", "run", "dbt", *command, "--vars", f"{{lake_path: '{lake_root}'}}"]
+    return subprocess.run(argv, cwd=DBT_DIR, env=env, check=False).returncode  # noqa: S603
+
+
+def main(args: argparse.Namespace) -> int:
+    """Build the marts and record their row counts.
+
+    Parameters
+    ----------
+    args
+        Parsed CLI arguments.
+
+    Returns
+    -------
+    int
+        Process exit code; non-zero if dbt failed.
+    """
+    ctx = build_context(args)
+    target = "ci" if ctx.scope.name == "ci" else ("full" if ctx.scope.name == "full" else "dev")
+
+    if ctx.dry_run:
+        print(
+            f"[dry-run] would run: dbt build --target {target} "
+            f"--vars {{lake_path: '{ctx.lake_root}'}}"
+        )
+        return 0
+
+    started = time.perf_counter()
+    command = ["build", "--target", target]
+    if ctx.force:
+        command.append("--full-refresh")
+    code = dbt(command, lake_root=ctx.lake_root, db_path=ctx.settings.db_path)
+    if code != 0:
+        print(f"dbt build failed with exit code {code}")
+        return code
+
+    if args.docs:
+        docs_code = dbt(
+            ["docs", "generate", "--target", target],
+            lake_root=ctx.lake_root,
+            db_path=ctx.settings.db_path,
+        )
+        if docs_code != 0:
+            print(f"dbt docs generate failed with exit code {docs_code}")
+            return docs_code
+
+    elapsed = time.perf_counter() - started
+    counts: dict[str, int] = {}
+    with session(
+        ctx.settings.db_path,
+        profile="local",
+        memory_limit=ctx.settings.duckdb_memory_limit,
+        threads=ctx.scope.local_threads,
+    ) as con:
+        for mart in MARTS:
+            result = con.execute(f"SELECT count(*) FROM gold.{mart}").fetchone()  # noqa: S608
+            counts[mart] = int(result[0]) if result else 0
+        silver_glob = f"{ctx.lake_root}/silver/**/*.parquet"
+        silver = con.execute("SELECT count(*) FROM read_parquet(?)", [silver_glob]).fetchone()
+        quarantined = con.execute("SELECT count(*) FROM gold.quarantine_trip").fetchone()
+
+    silver_rows = int(silver[0]) if silver else 0
+    quarantine_rows = int(quarantined[0]) if quarantined else 0
+    invariant_holds = counts["fct_trip"] + quarantine_rows == silver_rows
+
+    payload = {
+        "run_meta": run_meta(ctx.scope.name, "build_marts", dbt_target=target),
+        "wall_seconds": round(elapsed, 3),
+        "peak_rss_gb": round(peak_rss_gb(), 4),
+        "mart_rows": counts,
+        "silver_rows": silver_rows,
+        "quarantine_rows": quarantine_rows,
+        "accounting_invariant_holds": invariant_holds,
+    }
+    write_json(ctx.reports_dir / "marts_build.json", payload)
+
+    print(f"\nmarts built in {elapsed:.1f} s, peak RSS {payload['peak_rss_gb']:.2f} GB")
+    for mart, rows in counts.items():
+        print(f"  gold.{mart:<34} {fmt_int(rows):>14}")
+    print(
+        f"\naccounting invariant: fct_trip {fmt_int(counts['fct_trip'])} + quarantine "
+        f"{fmt_int(quarantine_rows)} == silver {fmt_int(silver_rows)} -> "
+        f"{'HOLDS' if invariant_holds else 'VIOLATED'}"
+    )
+    if not invariant_holds:
+        print(
+            "A violated invariant means rows were silently lost. That is the one failure "
+            "this repo exists to make impossible."
+        )
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    add_common_args(parser)
+    parser.add_argument(
+        "--docs", action="store_true", help="also run `dbt docs generate` (the lineage graph)"
+    )
+    raise SystemExit(main(parser.parse_args()))

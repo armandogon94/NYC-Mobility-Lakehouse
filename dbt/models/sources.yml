@@ -1,0 +1,36 @@
+version: 2
+
+sources:
+  - name: lake
+    description: >-
+      The on-disk medallion lake. This is the ONLY contract between the write path
+      (ingestion/, lakehouse/) and the read path (dbt/, dashboard/). Neither
+      imports the other; tests/test_architecture.py enforces that with an AST
+      import-graph assertion rather than by convention.
+    meta:
+      owner: ingestion
+      layer: silver
+    tables:
+      - name: silver_trips
+        description: >-
+          UNIFIED_TRIP_SCHEMA, 16 columns, one row per trip, hive-partitioned by
+          service/year/month. Produced by 02_build_silver.py from bronze parquet;
+          never re-fetched from the network.
+
+seeds:
+  - name: taxi_zones
+    description: >-
+      The 265-row TLC zone dimension, committed at 12,331 bytes and sha256-asserted
+      by ingestion/zones.py. The one dataset this repo legitimately commits, and
+      what makes `dbt build --target ci` work with no network at all.
+    columns:
+      - name: LocationID
+        description: Zone id, 1-265. Joins to pu_location_id and do_location_id.
+        tests: [unique, not_null]
+      - name: Borough
+        description: One of Manhattan, Brooklyn, Queens, Bronx, Staten Island, EWR, Unknown.
+        tests: [not_null]
+      - name: Zone
+        description: Human-readable neighbourhood name.
+      - name: service_zone
+        description: Yellow Zone | Boro Zone | Airports | EWR.
