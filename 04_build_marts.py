@@ -103,6 +103,19 @@ def main(args: argparse.Namespace) -> int:
         return 0
 
     started = time.perf_counter()
+
+    # `dbt deps` before `dbt build`, unconditionally when dbt_packages/ is absent.
+    # dbt_packages/ is gitignored (it is vendored third-party code), so a FRESH CLONE
+    # has none and `dbt build` fails with "1 package(s) specified in packages.yml, but
+    # only 0 package(s) installed". Found by scripts/verify_fresh_clone.sh, which is
+    # precisely the class of bug that check exists to catch.
+    if not (DBT_DIR / "dbt_packages").is_dir():
+        print("dbt_packages/ absent (fresh clone) — running `dbt deps` first")
+        deps_code = dbt(["deps"], lake_root=ctx.lake_root, db_path=ctx.settings.db_path)
+        if deps_code != 0:
+            print(f"dbt deps failed with exit code {deps_code}")
+            return deps_code
+
     command = ["build", "--target", target]
     if ctx.force:
         command.append("--full-refresh")

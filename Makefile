@@ -76,7 +76,7 @@ silver: ## Stage 02 — conform three drifting sources onto UNIFIED_TRIP_SCHEMA
 dq: ## Stage 03 — evaluate 14 rules -> gold.fct_data_quality + quarantine
 	$(PY) 03_data_quality.py $(SCOPE_FLAGS)
 
-marts: ## Stage 04 — dbt build (staging -> intermediate -> marts)
+marts: ## Stage 04 — dbt build (staging -> intermediate -> marts). Runs `dbt deps` if needed.
 	$(PY) 04_build_marts.py $(SCOPE_FLAGS)
 
 bench: ## Stage 05 — 4 backends x 8 queries, 2 warmups + 7 repeats
