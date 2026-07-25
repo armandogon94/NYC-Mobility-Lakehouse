@@ -34,12 +34,13 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 #: Files whose integers are considered measured. Every one is written by a make
 #: target, never by hand.
-ARTIFACTS: tuple[str, ...] = (
-    "reports/scale.json",
+ARTIFACT_GLOBS: tuple[str, ...] = (
+    "reports/scale*.json",
     "reports/lake_size.json",
     "reports/dq_summary.json",
     "reports/benchmarks/summary.json",
     "reports/pipeline_metrics.json",
+    "reports/incrementality.json",
 )
 
 #: Documents whose grouped-digit numbers must be traceable.
@@ -102,12 +103,10 @@ def measured_renderings(repo_root: Path = REPO_ROOT) -> tuple[set[str], list[str
     """
     ints: set[int] = set()
     found: list[str] = []
-    for relative in ARTIFACTS:
-        path = repo_root / relative
-        if not path.exists():
-            continue
-        found.append(relative)
-        _collect_ints(json.loads(path.read_text(encoding="utf-8")), ints)
+    for pattern in ARTIFACT_GLOBS:
+        for path in sorted(repo_root.glob(pattern)):
+            found.append(str(path.relative_to(repo_root)))
+            _collect_ints(json.loads(path.read_text(encoding="utf-8")), ints)
     renderings = {f"{n:,}" for n in ints}
     # A measured total also licenses its own rounded-down magnitudes in prose
     # ("292.9 million"), but never a rounded-UP one; AC-4 greps for that

@@ -224,8 +224,14 @@ def measure_scope(
     return payload
 
 
-def write_scale(payload: dict[str, Any], reports_dir: Path) -> Path:
-    """Persist the payload to ``reports/scale.json``.
+def write_scale(payload: dict[str, Any], reports_dir: Path) -> tuple[Path, Path]:
+    """Persist the payload to ``reports/scale.json`` and a per-scope artifact.
+
+    Two files, because the two questions differ. ``scale_<scope>.json`` accumulates
+    one file per scope ever measured, so the README can show a scope table without
+    a stale number being silently overwritten. ``scale.json`` is the most recent
+    measurement and is the file ``scripts/check_numbers.py`` and ``docs-drift.yml``
+    treat as canonical.
 
     Parameters
     ----------
@@ -236,7 +242,10 @@ def write_scale(payload: dict[str, Any], reports_dir: Path) -> Path:
 
     Returns
     -------
-    pathlib.Path
-        The written path.
+    tuple of (pathlib.Path, pathlib.Path)
+        The canonical path and the per-scope path.
     """
-    return write_json(reports_dir / "scale.json", payload)
+    scope_name = str(payload["scope"]["name"])
+    canonical = write_json(reports_dir / "scale.json", payload)
+    per_scope = write_json(reports_dir / f"scale_{scope_name}.json", payload)
+    return canonical, per_scope

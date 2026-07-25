@@ -1,0 +1,416 @@
+{
+  "etags": [
+    "0be86e81d80634eca6141603e08ce100",
+    "110776612e1b020e9c4a0e41f16da597",
+    "137701b9ba09f3fa98e94b430b8d469b",
+    "16d7c0d0f527e7c5e87d970e47272ca1",
+    "16edd40595f73ceb5035197d0e652dbc-13",
+    "176cbf323d039a67916bc15f7501b4db-93",
+    "24a1dc72b007131d1f5cd0e5f76b1c22-96",
+    "285ba83969404f0be70cf6ae250e394b",
+    "2c31ea7afe9bc1a94e01fd0833a06490-15",
+    "3814e9eb4ac3d785a334cd30c3283f30",
+    "3bdef91e79578e57e911fccdd8e00e24-15",
+    "3f99a46606c0c7e76a386f81167d8e15-12",
+    "4b47e377f1a3ef8a0cc35d6715a4a398",
+    "53a8054ab5bedeacf3da3cd159338e2e-14",
+    "59e6ee2cf1cdaf10a4a380b13229c493-14",
+    "5a7b279b75549fe3c5270e995a5b8c02-14",
+    "629bfdc7d779f67e2b41d7fd6e903ccf-92",
+    "65da61af8742aabc1e92986102a1b8e7",
+    "6ad601bae7260d0da1101f1f16cb981b-89",
+    "6bab1c643c23d4647d3ed456cdfe74ad-94",
+    "6cb85e58a1a6db7ef4610209de63c7ff-13",
+    "6dc3a81260109715f240765ad81eabc5-92",
+    "7558c45a1a6ffed1a9024fc76faac3e1-99",
+    "7d133562a2e44d590f68fa025bb482a5",
+    "7e65c5d9df82665d81d51f84f1e62011-12",
+    "82b3922bcddc3e88ef5b27d1329be178-94",
+    "82ed0af5930f3035156cb5f8cb248725-15",
+    "8a2955472a1da2f35ac7f19d8c623db1-103",
+    "9d5209323e55757f8ebfef5deb0a110c",
+    "a31d229854f50716c582baee7b938851-93",
+    "a8fddecc7a7f8e5be0809962f9b986c2",
+    "d19a36ff5f2728d5fb856785ff055bda-12",
+    "d25dc252170110da6de65bd8e00b353a",
+    "d46c084fdae4327cc9101de9c4a78b0d-99",
+    "e25c623ec4c89dec708e7fa6f84d518b-97",
+    "fc94b9119612348a42e0887bb449b155-15"
+  ],
+  "files_measured": 36,
+  "files_requested": 36,
+  "partitions": [
+    {
+      "content_length": 59158238,
+      "etag": "3f99a46606c0c7e76a386f81167d8e15-12",
+      "month": 1,
+      "rows": 3475226,
+      "service": "yellow",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2025-01.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 60343086,
+      "etag": "d19a36ff5f2728d5fb856785ff055bda-12",
+      "month": 2,
+      "rows": 3577543,
+      "service": "yellow",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2025-02.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 69964745,
+      "etag": "5a7b279b75549fe3c5270e995a5b8c02-14",
+      "month": 3,
+      "rows": 4145257,
+      "service": "yellow",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2025-03.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 67352824,
+      "etag": "6cb85e58a1a6db7ef4610209de63c7ff-13",
+      "month": 4,
+      "rows": 3970553,
+      "service": "yellow",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2025-04.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 77837865,
+      "etag": "82ed0af5930f3035156cb5f8cb248725-15",
+      "month": 5,
+      "rows": 4591845,
+      "service": "yellow",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2025-05.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 73542954,
+      "etag": "fc94b9119612348a42e0887bb449b155-15",
+      "month": 6,
+      "rows": 4322960,
+      "service": "yellow",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2025-06.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 66943728,
+      "etag": "16edd40595f73ceb5035197d0e652dbc-13",
+      "month": 7,
+      "rows": 3898963,
+      "service": "yellow",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2025-07.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 62293743,
+      "etag": "7e65c5d9df82665d81d51f84f1e62011-12",
+      "month": 8,
+      "rows": 3574091,
+      "service": "yellow",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2025-08.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 72432945,
+      "etag": "59e6ee2cf1cdaf10a4a380b13229c493-14",
+      "month": 9,
+      "rows": 4251015,
+      "service": "yellow",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2025-09.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 75267589,
+      "etag": "3bdef91e79578e57e911fccdd8e00e24-15",
+      "month": 10,
+      "rows": 4428699,
+      "service": "yellow",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2025-10.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 71134255,
+      "etag": "53a8054ab5bedeacf3da3cd159338e2e-14",
+      "month": 11,
+      "rows": 4181444,
+      "service": "yellow",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2025-11.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 73701327,
+      "etag": "2c31ea7afe9bc1a94e01fd0833a06490-15",
+      "month": 12,
+      "rows": 4305006,
+      "service": "yellow",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2025-12.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 1178451,
+      "etag": "110776612e1b020e9c4a0e41f16da597",
+      "month": 1,
+      "rows": 48326,
+      "service": "green",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/green_tripdata_2025-01.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 1117474,
+      "etag": "285ba83969404f0be70cf6ae250e394b",
+      "month": 2,
+      "rows": 46621,
+      "service": "green",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/green_tripdata_2025-02.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 1253510,
+      "etag": "4b47e377f1a3ef8a0cc35d6715a4a398",
+      "month": 3,
+      "rows": 51539,
+      "service": "green",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/green_tripdata_2025-03.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 1269227,
+      "etag": "7d133562a2e44d590f68fa025bb482a5",
+      "month": 4,
+      "rows": 52132,
+      "service": "green",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/green_tripdata_2025-04.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 1338798,
+      "etag": "0be86e81d80634eca6141603e08ce100",
+      "month": 5,
+      "rows": 55399,
+      "service": "green",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/green_tripdata_2025-05.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 1212934,
+      "etag": "3814e9eb4ac3d785a334cd30c3283f30",
+      "month": 6,
+      "rows": 49390,
+      "service": "green",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/green_tripdata_2025-06.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 1188380,
+      "etag": "65da61af8742aabc1e92986102a1b8e7",
+      "month": 7,
+      "rows": 48205,
+      "service": "green",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/green_tripdata_2025-07.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 1149707,
+      "etag": "137701b9ba09f3fa98e94b430b8d469b",
+      "month": 8,
+      "rows": 46306,
+      "service": "green",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/green_tripdata_2025-08.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 1209831,
+      "etag": "a8fddecc7a7f8e5be0809962f9b986c2",
+      "month": 9,
+      "rows": 48893,
+      "service": "green",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/green_tripdata_2025-09.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 1205685,
+      "etag": "d25dc252170110da6de65bd8e00b353a",
+      "month": 10,
+      "rows": 49416,
+      "service": "green",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/green_tripdata_2025-10.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 1164775,
+      "etag": "16d7c0d0f527e7c5e87d970e47272ca1",
+      "month": 11,
+      "rows": 46912,
+      "service": "green",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/green_tripdata_2025-11.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 1171145,
+      "etag": "9d5209323e55757f8ebfef5deb0a110c",
+      "month": 12,
+      "rows": 48236,
+      "service": "green",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/green_tripdata_2025-12.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 491076642,
+      "etag": "82b3922bcddc3e88ef5b27d1329be178-94",
+      "month": 1,
+      "rows": 20405666,
+      "service": "fhvhv",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_2025-01.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 461632254,
+      "etag": "6ad601bae7260d0da1101f1f16cb981b-89",
+      "month": 2,
+      "rows": 19339461,
+      "service": "fhvhv",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_2025-02.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 501783767,
+      "etag": "24a1dc72b007131d1f5cd0e5f76b1c22-96",
+      "month": 3,
+      "rows": 20536879,
+      "service": "fhvhv",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_2025-03.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 487219586,
+      "etag": "a31d229854f50716c582baee7b938851-93",
+      "month": 4,
+      "rows": 19753983,
+      "service": "fhvhv",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_2025-04.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 517386544,
+      "etag": "7558c45a1a6ffed1a9024fc76faac3e1-99",
+      "month": 5,
+      "rows": 21091193,
+      "service": "fhvhv",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_2025-05.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 490819474,
+      "etag": "6bab1c643c23d4647d3ed456cdfe74ad-94",
+      "month": 6,
+      "rows": 19868009,
+      "service": "fhvhv",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_2025-06.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 487222980,
+      "etag": "176cbf323d039a67916bc15f7501b4db-93",
+      "month": 7,
+      "rows": 19653012,
+      "service": "fhvhv",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_2025-07.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 479574607,
+      "etag": "6dc3a81260109715f240765ad81eabc5-92",
+      "month": 8,
+      "rows": 19271461,
+      "service": "fhvhv",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_2025-08.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 480851341,
+      "etag": "629bfdc7d779f67e2b41d7fd6e903ccf-92",
+      "month": 9,
+      "rows": 19434641,
+      "service": "fhvhv",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_2025-09.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 518486063,
+      "etag": "d46c084fdae4327cc9101de9c4a78b0d-99",
+      "month": 10,
+      "rows": 21308701,
+      "service": "fhvhv",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_2025-10.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 507485661,
+      "etag": "e25c623ec4c89dec708e7fa6f84d518b-97",
+      "month": 11,
+      "rows": 20818240,
+      "service": "fhvhv",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_2025-11.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 535754793,
+      "etag": "8a2955472a1da2f35ac7f19d8c623db1-103",
+      "month": 12,
+      "rows": 22108438,
+      "service": "fhvhv",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_2025-12.parquet",
+      "year": 2025
+    }
+  ],
+  "peak_rss_gb": 0.0662,
+  "rows_by_service": {
+    "fhvhv": 243589684,
+    "green": 591375,
+    "yellow": 48722602
+  },
+  "run_meta": {
+    "cpu_count": 10,
+    "generated_at": "2026-07-25T05:32:51+00:00",
+    "git_sha": "f7f0cd2",
+    "in_container": false,
+    "memory_limit": "16GB",
+    "platform": "Darwin arm64",
+    "probe": true,
+    "python": "3.12.13",
+    "remote_threads": 1,
+    "run_id": "20260725T053251Z-61b932d3",
+    "scope": "dev",
+    "stage": "count"
+  },
+  "scope": {
+    "description": "calendar 2025 across three services; the remote-count cross-check",
+    "months": [
+      "2025-01",
+      "2025-02",
+      "2025-03",
+      "2025-04",
+      "2025-05",
+      "2025-06",
+      "2025-07",
+      "2025-08",
+      "2025-09",
+      "2025-10",
+      "2025-11",
+      "2025-12"
+    ],
+    "n_files": 36,
+    "name": "dev",
+    "services": [
+      "yellow",
+      "green",
+      "fhvhv"
+    ],
+    "source": "remote"
+  },
+  "source_bytes": 6803726928,
+  "total_rows": 292903661,
+  "wall_seconds": 211.469
+}

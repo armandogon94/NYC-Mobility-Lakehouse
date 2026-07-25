@@ -79,7 +79,7 @@ def main(args: argparse.Namespace) -> int:
             memory_limit=ctx.settings.duckdb_memory_limit,
             probe=not args.no_probe,
         )
-        path = write_scale(payload, ctx.reports_dir)
+        canonical, per_scope = write_scale(payload, ctx.reports_dir)
         print(
             f"{fmt_int(payload['total_rows'])} rows across "
             f"{payload['files_measured']} files in {payload['wall_seconds']:.1f} s, "
@@ -87,7 +87,7 @@ def main(args: argparse.Namespace) -> int:
         )
         for service, rows in sorted(payload["rows_by_service"].items()):
             print(f"  {service:<7} {fmt_int(rows):>14}")
-        print(f"written: {path}")
+        print(f"written: {canonical.name} and {per_scope.name}")
         return 0
 
     if ctx.dry_run:
