@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -73,6 +73,34 @@ class Settings(BaseSettings):
     dagster_port: int = 3261
     duckdb_ui_port: int = 9260
     dbt_docs_port: int = 9261
+
+    @field_validator("lake_path", "reports_path")
+    @classmethod
+    def _resolve_against_repo_root(cls, value: Path) -> Path:
+        """Make a relative path absolute, relative to the REPOSITORY ROOT.
+
+        ``.env.example`` ships ``LAKE_PATH=data/lake``, which a reader correctly
+        expects to mean "``data/lake`` inside the project". Left relative, it means
+        "``data/lake`` relative to whatever the current working directory happens to
+        be" — and stage 04 runs dbt with ``cwd=dbt/``, so it resolved to
+        ``dbt/data/lake/nyc.duckdb`` and the build failed with a bare
+        ``IO Error: Cannot open file``.
+
+        Found by ``scripts/verify_fresh_clone.sh``. It could only appear in a fresh
+        clone, because the development tree had no ``.env`` at all and therefore used
+        the absolute default.
+
+        Parameters
+        ----------
+        value
+            Path as configured, absolute or relative.
+
+        Returns
+        -------
+        pathlib.Path
+            An absolute path.
+        """
+        return value if value.is_absolute() else (REPO_ROOT / value).resolve()
 
     @property
     def db_path(self) -> Path:
