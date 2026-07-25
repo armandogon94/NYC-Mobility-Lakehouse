@@ -15,6 +15,9 @@ env:
   # and no job in this file may reach d37ci6vzurychx.cloudfront.net (AC-2).
   SCOPE: ci
   LAKE_PATH: data/lake
+  # A CI-scoped run must never overwrite the artifacts that back the published
+  # numbers, so it writes to a throwaway directory.
+  REPORTS_PATH: /tmp/ci-reports
   DUCKDB_MEMORY_LIMIT: 4GB
   DUCKDB_THREADS: 2
   PYTHONHASHSEED: "0"

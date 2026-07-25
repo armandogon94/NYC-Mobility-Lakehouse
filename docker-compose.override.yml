@@ -1,0 +1,21 @@
+# Local development overrides, applied automatically by `docker compose up`.
+# Bind-mounts the source so an edit is visible without a rebuild.
+#
+# NOTE: bind mounts are exactly the I/O path that makes container benchmark numbers
+# meaningless on macOS (ADR-0007). Convenient for development, invalid for measurement.
+services:
+  lakehouse:
+    volumes:
+      - ./cfg:/app/cfg:ro
+      - ./ingestion:/app/ingestion:ro
+      - ./lakehouse:/app/lakehouse:ro
+      - ./dq:/app/dq:ro
+      - ./bench:/app/bench:ro
+      - ./dbt:/app/dbt
+      - ./scripts:/app/scripts:ro
+      - ./tests:/app/tests:ro
+      - ./data/sample:/app/data/sample:ro
+
+  dashboard:
+    volumes:
+      - ./dashboard:/app/dashboard:ro

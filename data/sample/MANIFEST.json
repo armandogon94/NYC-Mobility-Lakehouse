@@ -1,0 +1,51 @@
+{
+  "files": [
+    {
+      "bytes": 27356,
+      "dirty_rows_preserved": 40,
+      "extraction": "dirty rows first (see DIRTY_PREDICATES in scripts/make_sample.py), then clean rows to fill 1000; lineage columns dropped",
+      "file": "yellow_sample.parquet",
+      "rows": 1000,
+      "service": "yellow",
+      "sha256": "3cf20932a04140e88a7da7e0a942c76b043a94e15eacd2c7e0ea94ec903f2c63",
+      "source_partition": "yellow/2025-06",
+      "source_url": "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2025-06.parquet"
+    },
+    {
+      "bytes": 26909,
+      "dirty_rows_preserved": 40,
+      "extraction": "dirty rows first (see DIRTY_PREDICATES in scripts/make_sample.py), then clean rows to fill 1000; lineage columns dropped",
+      "file": "green_sample.parquet",
+      "rows": 1000,
+      "service": "green",
+      "sha256": "ee4f393119ee6b5d42cc692fbf18327833f5c3998817b1f93383cc62833483f7",
+      "source_partition": "green/2025-06",
+      "source_url": "https://d37ci6vzurychx.cloudfront.net/trip-data/green_tripdata_2025-06.parquet"
+    },
+    {
+      "bytes": 44194,
+      "dirty_rows_preserved": 40,
+      "extraction": "dirty rows first (see DIRTY_PREDICATES in scripts/make_sample.py), then clean rows to fill 1000; lineage columns dropped",
+      "file": "fhvhv_sample.parquet",
+      "rows": 1000,
+      "service": "fhvhv",
+      "sha256": "6b47249200d6868603f6fc70a9ff04f62bba2678d9fa7ae52b9bad49c3855eac",
+      "source_partition": "fhvhv/2025-06",
+      "source_url": "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_2025-06.parquet"
+    }
+  ],
+  "min_dirty_rows_per_service": 5,
+  "policy": "Derived sample committed under the source's open-data terms. MIT covers the CODE ONLY; see the NOTE ON DATA section of LICENSE and docs/adr/0002-data-provenance-and-redistribution.md. Dirty rows are preserved deliberately so the data-quality tests have something real to catch.",
+  "rows_per_service": 1000,
+  "run_meta": {
+    "cpu_count": 10,
+    "generated_at": "2026-07-25T06:58:42+00:00",
+    "git_sha": "24b875d",
+    "in_container": false,
+    "platform": "Darwin arm64",
+    "python": "3.12.13",
+    "run_id": "20260725T065842Z-40d665e7",
+    "scope": "smoke",
+    "stage": "make_sample"
+  }
+}

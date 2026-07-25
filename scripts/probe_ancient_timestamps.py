@@ -67,7 +67,7 @@ def main() -> int:
             FROM read_parquet([{url_list}], union_by_name=true)
             GROUP BY 1
             ORDER BY 1
-            """  # noqa: S608
+            """
         ).fetchall()
     elapsed = time.perf_counter() - started
 

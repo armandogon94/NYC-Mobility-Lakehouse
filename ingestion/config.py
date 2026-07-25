@@ -54,6 +54,11 @@ class Settings(BaseSettings):
     )
 
     lake_path: Path = Field(default=REPO_ROOT / "data" / "lake")
+    # Where report artifacts are written. Overridable because a SCOPE=ci run must not
+    # overwrite the artifacts a SCOPE=smoke run published: the artifacts ARE the
+    # published numbers, and silently replacing them with a 3,000-row fixture's
+    # numbers is exactly the kind of quiet corruption this repo exists to rule out.
+    reports_path: Path = Field(default=REPO_ROOT / "reports")
     scope: str = "smoke"
 
     duckdb_memory_limit: str = "16GB"
@@ -87,7 +92,7 @@ class Settings(BaseSettings):
     @property
     def reports_dir(self) -> Path:
         """Directory holding every published JSON artifact."""
-        return REPO_ROOT / "reports"
+        return self.reports_path
 
 
 def get_settings() -> Settings:

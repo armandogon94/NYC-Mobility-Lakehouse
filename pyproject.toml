@@ -131,7 +131,7 @@ convention = "numpy"
 # The numbered stages are argparse shims; print() is their legitimate output surface.
 "0*.py" = ["T201", "D103"]
 "tests/**" = ["S101", "D", "ANN", "ARG", "RUF043", "SIM117", "S608", "SIM300", "S603", "E501"]
-"scripts/**" = ["T201", "E402", "E501"]           # operator scripts print; sys.path bootstrap; long caveat strings
+"scripts/**" = ["T201", "E402", "E501", "S608"]   # operator scripts print; sys.path bootstrap; SQL built from cfg-validated paths
 "dashboard/**" = ["T201"]                        # streamlit writes to the page, not stdout
 # bench/ builds SQL by substituting relation NAMES that come from cfg/bench.yaml and
 # lakehouse.layout — never from user input. read_parquet cannot take a bind parameter

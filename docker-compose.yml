@@ -1,0 +1,64 @@
+# Ports come from docs/ports.example.md. None of them is a framework default:
+# Streamlit would pick 8501, Dagster 3000, dbt docs 8080, the DuckDB UI 4213.
+# This repository runs alongside others on one machine, and a collision costs a
+# debugging cycle on a non-bug.
+services:
+  lakehouse:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: nyc-mobility-lakehouse:local
+    environment:
+      SCOPE: ${SCOPE:-ci}
+      LAKE_PATH: /app/data/lake
+      REPORTS_PATH: /app/reports
+      DUCKDB_MEMORY_LIMIT: ${DUCKDB_MEMORY_LIMIT:-4GB}
+      DUCKDB_THREADS: ${DUCKDB_THREADS:-2}
+      REMOTE_THREADS: ${REMOTE_THREADS:-1}
+    volumes:
+      - lake:/app/data/lake
+      - reports:/app/reports
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import sys; sys.exit(0)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    command: ["sleep", "infinity"]
+
+  dashboard:
+    image: nyc-mobility-lakehouse:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      lakehouse:
+        condition: service_healthy
+    environment:
+      LAKE_PATH: /app/data/lake
+      DASHBOARD_PORT: 3260
+    ports:
+      - "${DASHBOARD_PORT:-3260}:3260"
+    volumes:
+      - lake:/app/data/lake:ro
+    command:
+      - streamlit
+      - run
+      - dashboard/app.py
+      - --server.port=3260
+      - --server.address=0.0.0.0
+      - --server.headless=true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:3260/_stcore/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+volumes:
+  lake:
+  reports:
