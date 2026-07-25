@@ -1,0 +1,39 @@
+{
+  "fail_rate": 5.952063069209646e-07,
+  "files_scanned": 12,
+  "out_of_year_months": [
+    {
+      "pickup_month": "2007-12-01 00:00:00",
+      "rows": 1
+    },
+    {
+      "pickup_month": "2008-12-01 00:00:00",
+      "rows": 1
+    },
+    {
+      "pickup_month": "2009-01-01 00:00:00",
+      "rows": 6
+    },
+    {
+      "pickup_month": "2024-12-01 00:00:00",
+      "rows": 21
+    }
+  ],
+  "peak_rss_gb": 0.1868,
+  "rows_out_of_year": 29,
+  "rows_total": 48722602,
+  "run_meta": {
+    "cpu_count": 10,
+    "generated_at": "2026-07-25T06:01:52+00:00",
+    "git_sha": "e6359f1",
+    "in_container": false,
+    "platform": "Darwin arm64",
+    "python": "3.12.13",
+    "run_id": "20260725T060152Z-d5cc810a",
+    "scope": "dev",
+    "stage": "probe_ancient_timestamps"
+  },
+  "service": "yellow",
+  "wall_seconds": 405.53,
+  "year": 2025
+}

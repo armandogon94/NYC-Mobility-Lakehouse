@@ -72,8 +72,14 @@ def assert_transition(current: State | None, target: State) -> None:
         If the transition is not in the state machine.
     """
     if current is None:
-        if target is not State.DISCOVERED:
-            raise IllegalTransitionError(f"a new partition must enter as DISCOVERED, not {target}")
+        # A partition normally enters as DISCOVERED (a HEAD returned 200). It may
+        # also enter directly as FAILED: the very first probe can land in the
+        # CloudFront WAF penalty box, and that outcome has to be recordable or the
+        # run crashes instead of resuming later. Measured on 2026-07-25.
+        if target not in {State.DISCOVERED, State.FAILED}:
+            raise IllegalTransitionError(
+                f"a new partition must enter as DISCOVERED or FAILED, not {target}"
+            )
         return
     if target not in _VALID_TRANSITIONS[current]:
         raise IllegalTransitionError(

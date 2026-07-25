@@ -48,7 +48,9 @@ def sample_dir() -> Path:
 def lake_root(tmp_path: Path) -> Path:
     """An empty lake root inside the test's temp directory."""
     root = tmp_path / "lake"
-    root.mkdir()
+    # exist_ok: the `con` fixture may have created it already by opening the
+    # catalogue inside it. Fixture ordering must not decide whether a test runs.
+    root.mkdir(exist_ok=True)
     return root
 
 

@@ -269,7 +269,8 @@ def land_scope(
                     manifest.upsert(
                         _failed_row(
                             manifest, service, year, month, url, verdict_reason, run_id, sha
-                        )
+                        ),
+                        validate=False,
                     )
                     results.append(
                         LandingResult(
@@ -278,7 +279,8 @@ def land_scope(
                     )
                     break
                 manifest.upsert(
-                    _failed_row(manifest, service, year, month, url, verdict_reason, run_id, sha)
+                    _failed_row(manifest, service, year, month, url, verdict_reason, run_id, sha),
+                    validate=False,
                 )
                 results.append(
                     LandingResult(service, year, month, State.FAILED, 0, 0, error=verdict_reason)

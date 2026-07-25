@@ -130,9 +130,13 @@ convention = "numpy"
 [tool.ruff.lint.per-file-ignores]
 # The numbered stages are argparse shims; print() is their legitimate output surface.
 "0*.py" = ["T201", "D103"]
-"tests/**" = ["S101", "D", "ANN", "ARG", "RUF043", "SIM117"]  # asserts are the point of a test
+"tests/**" = ["S101", "D", "ANN", "ARG", "RUF043", "SIM117", "S608", "SIM300"]  # asserts are the point
 "scripts/**" = ["T201", "E402"]                  # operator-facing scripts print; sys.path bootstrap
 "dashboard/**" = ["T201"]                        # streamlit writes to the page, not stdout
+# A DQ predicate's docstring states the INVARIANT ("the trip ended after it started"),
+# which is the useful thing to read at the call site. Imperative mood would force
+# "Assert that the trip ended..." on all fourteen and read worse.
+"dq/rules.py" = ["D401"]
 
 [tool.ruff.format]
 docstring-code-format = true
