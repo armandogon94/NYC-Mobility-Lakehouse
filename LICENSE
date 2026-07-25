@@ -1,0 +1,70 @@
+MIT License
+
+Copyright (c) 2026 Armando Gonzalez
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+================================================================================
+NOTE ON DATA — the MIT licence above covers the CODE ONLY
+================================================================================
+
+The MIT grant above applies to the source code, configuration, SQL, dbt models,
+documentation, and diagrams in this repository. It does NOT apply to, and
+confers no rights over, the datasets this code reads.
+
+Dataset used by this project
+----------------------------
+  Name       NYC TLC Trip Record Data (yellow taxi, green taxi, and
+             high-volume for-hire vehicle trip records)
+  Publisher  New York City Taxi & Limousine Commission (NYC TLC), an agency of
+             the City of New York
+  Landing    https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page
+  Files      https://d37ci6vzurychx.cloudfront.net/trip-data/
+             https://d37ci6vzurychx.cloudfront.net/misc/taxi_zone_lookup.csv
+  Terms      Published by NYC TLC as open public data. Access is ungated: no
+             account, no data-use agreement, and no API key are required, and
+             NYC TLC imposes no redistribution restriction of the kind attached
+             to gated or non-commercial datasets. Use of the NYC.gov website and
+             its data is nonetheless subject to the City of New York's published
+             Terms of Use; consult the landing page above for the authoritative
+             and current terms, which may change independently of this
+             repository.
+
+What this repository commits, and what it does not
+-------------------------------------------------
+  * Committed: a small derived sample of approximately 1,000 rows per service
+    (about 3,000 rows total, roughly 1.5 MB) under data/sample/, together with
+    its source URLs and sha256 checksums, so that tests and the offline
+    quickstart can run without network access.
+  * Committed: the 265-row taxi zone lookup table (about 12 KB) as a dbt seed.
+  * NOT committed: the bronze, silver, and gold lake (data/lake/), any DuckDB
+    database file, and any bulk Parquet extract. These are gitignored.
+
+Why this note exists even though the source is permissive
+---------------------------------------------------------
+A permissive upstream licence is not a licence to be careless. This repository
+states its data provenance explicitly, commits only a minimal sample, keeps the
+derived lake out of version control, and attributes the publisher — the same
+discipline that would be mandatory for a restricted dataset (for example a
+CC-BY-NC-4.0 corpus, or gated data behind a data-use agreement, where
+redistribution of even a sample would NOT be permissible and only the code and
+the fetch scripts could be published).
+
+If you reuse this code with a different dataset, the dataset's own licence
+governs that data. Check it before committing any of it.

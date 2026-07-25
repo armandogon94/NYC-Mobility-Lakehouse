@@ -1,0 +1,179 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Agent runtime — never commit
+# ─────────────────────────────────────────────────────────────────────────────
+.claude/
+.aider*
+.cursor/
+*.handoff
+LOOP_*
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Data lake and datasets — NEVER commit. Only data/sample/ is tracked.
+# ─────────────────────────────────────────────────────────────────────────────
+# NOTE: git does not descend into an excluded DIRECTORY, so the lake is excluded by
+# ignoring the CONTENTS of data/ and then re-including the sample explicitly.
+data/*
+!data/README.md
+!data/sample/
+data/sample/*
+runs/
+
+# Columnar / binary data artifacts anywhere in the tree.
+# Order matters: git honours the LAST matching pattern, so the broad *.parquet rule
+# comes first and the committed 3,000-row fixture is re-included after it.
+*.parquet
+!data/sample/*.parquet
+!data/sample/MANIFEST.json
+*.npz
+*.npy
+*.arrow
+*.feather
+*.orc
+*.avro
+*.csv.gz
+*.parquet.crc
+*.tmp
+
+# DuckDB
+*.duckdb
+*.duckdb.wal
+*.duckdb.tmp/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Model / experiment artifacts (none expected in this repo — kept as a guard)
+# ─────────────────────────────────────────────────────────────────────────────
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.pkl
+*.joblib
+*.h5
+*.safetensors
+mlruns/
+mlartifacts/
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Reports — the aggregated summaries are committed, the raw trials are not
+# ─────────────────────────────────────────────────────────────────────────────
+reports/benchmarks/raw/
+!reports/benchmarks/summary.json
+!reports/scale.json
+logs/
+*.log
+*.jsonl
+
+# ─────────────────────────────────────────────────────────────────────────────
+# dbt
+# ─────────────────────────────────────────────────────────────────────────────
+target/
+dbt_packages/
+dbt/logs/
+dbt/target/
+dbt/dbt_packages/
+.user.yml
+profiles.local.yml
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Dagster
+# ─────────────────────────────────────────────────────────────────────────────
+.dagster_home/
+dagster_home/
+tmp_dagster*/
+storage/
+history/
+schedules/
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Secrets / local operational values — .env.example is the only committed one
+# ─────────────────────────────────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets.*
+.secrets.baseline.local
+ops/ports.local.md
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Python
+# ─────────────────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+.python-version.local
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.pytype/
+.pyre/
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+*.cover
+.hypothesis/
+.tox/
+.nox/
+.cache
+.ipynb_checkpoints/
+profile_default/
+ipython_config.py
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Editors / OS
+# ─────────────────────────────────────────────────────────────────────────────
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+.idea/
+.vscode/
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Node (only if a JS tool is ever added for diagram export)
+# ─────────────────────────────────────────────────────────────────────────────
+node_modules/
+npm-debug.log*
