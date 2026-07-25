@@ -43,10 +43,10 @@ flowchart LR
     gold --> dash
     gold --> rep
     ing -.->|"upsert state"| man
-    man -.->|"SKIPPED_UNCHANGED / re-land on etag change"| ing
+    man -.->|"terminal state + parquet present => skip<br/>etag change or missing parquet => re-land"| ing
 ```
 
-The manifest is drawn as a **separate control plane with dashed edges** because incrementality is *state*, not a flag: the dashed edges are the only ones that carry a decision rather than data. The write/read boundary is asserted by `tests/test_architecture.py` walking the AST import graph, so it cannot decay the first time somebody needs one function from the other side.
+The manifest is drawn as a **separate control plane with dashed edges** because incrementality is *state*, not a flag: the dashed edges are the only ones that carry a decision rather than data. A terminal state permits a skip only while the corresponding partition Parquet exists. The write/read boundary is asserted by `tests/test_architecture.py` walking the AST import graph, so it cannot decay the first time somebody needs one function from the other side.
 
 ## D2 — Ingest state machine
 
@@ -56,14 +56,16 @@ The manifest is drawn as a **separate control plane with dashed edges** because 
 stateDiagram-v2
     [*] --> DISCOVERED : probe.py HEAD returns 200
     [*] --> FAILED : first probe returns 403 (WAF penalty box)
-    DISCOVERED --> SKIPPED_UNCHANGED : etag == manifest.etag
-    DISCOVERED --> CLAIMED : new partition, or etag changed
+    DISCOVERED --> CLAIMED : new partition
     CLAIMED --> LANDED : COPY TO .tmp then os.replace
     CLAIMED --> FAILED : HTTP 403 (CloudFront WAF, 919-byte body)
     FAILED --> CLAIMED : retry with bounded backoff, attempts < 8
     LANDED --> VERIFIED : row_count(bronze) == expected
     LANDED --> FAILED : row count mismatch
-    VERIFIED --> CLAIMED : etag changed upstream (city restatement)
+    VERIFIED --> SKIPPED_UNCHANGED : etag unchanged AND parquet present
+    SKIPPED_UNCHANGED --> SKIPPED_UNCHANGED : etag unchanged AND parquet present
+    VERIFIED --> CLAIMED : etag changed OR parquet missing
+    SKIPPED_UNCHANGED --> CLAIMED : etag changed OR parquet missing
     SKIPPED_UNCHANGED --> [*]
     VERIFIED --> [*]
     note right of CLAIMED
@@ -71,6 +73,11 @@ stateDiagram-v2
         published with atomic os.replace,
         so no state is ever observed
         with a torn parquet file.
+    end note
+    note right of SKIPPED_UNCHANGED
+        Terminal manifest state alone is
+        insufficient. The expected partition
+        parquet must also be present.
     end note
     note left of FAILED
         The [*] --> FAILED edge is not
@@ -81,7 +88,7 @@ stateDiagram-v2
     end note
 ```
 
-This is the visual answer to *"is your pipeline actually idempotent?"* — the `etag unchanged -> SKIPPED_UNCHANGED` edge is the measured Table 5 row that writes zero rows. The `[*] --> FAILED` edge is not decorative either: a partition whose FIRST probe is rate-limited has no prior state, and refusing that transition crashed a real run on 2026-07-25 before it was added.
+This is the visual answer to *"is your pipeline actually idempotent?"* — the two edges into `SKIPPED_UNCHANGED` encode consecutive zero-write re-runs, while both terminal states re-enter `CLAIMED` if the parquet is missing or the etag changes. The `[*] --> FAILED` edge is not decorative either: a partition whose FIRST probe is rate-limited has no prior state, and refusing that transition crashed a real run on 2026-07-25 before it was added.
 
 ## D3 — Medallion lineage and the schema-drift contract
 

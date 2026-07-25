@@ -1,14 +1,16 @@
 stateDiagram-v2
     [*] --> DISCOVERED : probe.py HEAD returns 200
     [*] --> FAILED : first probe returns 403 (WAF penalty box)
-    DISCOVERED --> SKIPPED_UNCHANGED : etag == manifest.etag
-    DISCOVERED --> CLAIMED : new partition, or etag changed
+    DISCOVERED --> CLAIMED : new partition
     CLAIMED --> LANDED : COPY TO .tmp then os.replace
     CLAIMED --> FAILED : HTTP 403 (CloudFront WAF, 919-byte body)
     FAILED --> CLAIMED : retry with bounded backoff, attempts < 8
     LANDED --> VERIFIED : row_count(bronze) == expected
     LANDED --> FAILED : row count mismatch
-    VERIFIED --> CLAIMED : etag changed upstream (city restatement)
+    VERIFIED --> SKIPPED_UNCHANGED : etag unchanged AND parquet present
+    SKIPPED_UNCHANGED --> SKIPPED_UNCHANGED : etag unchanged AND parquet present
+    VERIFIED --> CLAIMED : etag changed OR parquet missing
+    SKIPPED_UNCHANGED --> CLAIMED : etag changed OR parquet missing
     SKIPPED_UNCHANGED --> [*]
     VERIFIED --> [*]
     note right of CLAIMED
@@ -16,6 +18,11 @@ stateDiagram-v2
         published with atomic os.replace,
         so no state is ever observed
         with a torn parquet file.
+    end note
+    note right of SKIPPED_UNCHANGED
+        Terminal manifest state alone is
+        insufficient. The expected partition
+        parquet must also be present.
     end note
     note left of FAILED
         The [*] --> FAILED edge is not

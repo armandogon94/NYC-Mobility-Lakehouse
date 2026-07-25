@@ -1,9 +1,11 @@
 """``meta._ingest_manifest`` — the incrementality core.
 
-Incrementality is **state**, not a flag. A resumed session asks this table what
-landed; it does not ask the filesystem and it certainly does not trust a human's
-memory of the last run. That is why a Ctrl-C mid-file costs one file rather than
-the whole backfill, and why a third consecutive ``make ingest`` writes zero rows.
+Incrementality is **state plus physical evidence**, not a flag. A resumed session
+asks this table what landed and the caller confirms that the expected partition
+parquet still exists; it certainly does not trust a human's memory of the last
+run. That is why a Ctrl-C mid-file costs one file rather than the whole backfill,
+and why every consecutive ``make ingest`` writes zero rows while the inputs and
+partition files remain unchanged.
 
 The etag is the primitive. Unchanged etag means the upstream file is
 byte-identical, which is a *provable* reason to skip. A changed etag means the
@@ -44,7 +46,15 @@ _VALID_TRANSITIONS: dict[State, frozenset[State]] = {
     State.LANDED: frozenset({State.VERIFIED, State.FAILED}),
     State.FAILED: frozenset({State.CLAIMED, State.DISCOVERED}),
     State.VERIFIED: frozenset({State.CLAIMED, State.DISCOVERED, State.SKIPPED_UNCHANGED}),
-    State.SKIPPED_UNCHANGED: frozenset({State.DISCOVERED, State.CLAIMED}),
+    State.SKIPPED_UNCHANGED: frozenset(
+        {
+            State.DISCOVERED,
+            State.CLAIMED,
+            # A no-change decision is recorded on every run; consecutive skips
+            # therefore require this one self-edge and no broader transition.
+            State.SKIPPED_UNCHANGED,
+        }
+    ),
 }
 
 
@@ -231,7 +241,14 @@ class Manifest:
         log.debug("manifest_upsert", key=row.key, state=str(row.state), rows=row.rows_landed)
 
     def needs_landing(
-        self, service: str, year: int, month: int, etag: str | None, *, force: bool = False
+        self,
+        service: str,
+        year: int,
+        month: int,
+        etag: str | None,
+        *,
+        partition_exists: bool,
+        force: bool = False,
     ) -> tuple[bool, str]:
         """Decide whether a partition must be (re-)landed.
 
@@ -244,6 +261,9 @@ class Manifest:
             Partition key.
         etag
             Etag observed upstream right now, or ``None`` if unprobed.
+        partition_exists
+            Whether the expected bronze parquet is a regular file. A terminal
+            manifest row is not proof that its data still exists.
         force
             Ignore recorded state and re-land regardless.
 
@@ -257,12 +277,19 @@ class Manifest:
         existing = self.get(service, year, month)
         if existing is None:
             return True, "new partition, never landed"
-        if existing.state is not State.VERIFIED:
+        if existing.state not in TERMINAL:
             return True, f"previous state was {existing.state}, not VERIFIED"
         if etag is not None and existing.etag is not None and etag != existing.etag:
             return True, f"etag changed upstream ({existing.etag} -> {etag}): city restatement"
         if etag is None and existing.etag is None:
             return True, "no etag recorded on either side; cannot prove the file is unchanged"
+        if not partition_exists:
+            return (
+                True,
+                f"terminal state {existing.state} recorded but partition parquet is missing",
+            )
+        if existing.state is State.SKIPPED_UNCHANGED:
+            return False, "etag unchanged and state SKIPPED_UNCHANGED"
         return False, "etag unchanged and state VERIFIED"
 
     def state_counts(self) -> dict[str, int]:

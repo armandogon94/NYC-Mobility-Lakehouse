@@ -390,7 +390,8 @@ nyc-mobility-lakehouse/
 │   │                                   #   (service, year, month, url, etag, content_length, state, rows_landed,
 │   │                                   #    bytes_written, attempts, first_seen_at, landed_at, error, run_id)
 │   │                                   #   DISCOVERED→CLAIMED→LANDED→VERIFIED | FAILED | SKIPPED_UNCHANGED
-│   │                                   #   Upsert by (service,year,month). etag change ⇒ re-land that partition.
+│   │                                   #   Skip iff state is terminal AND partition parquet exists; etag change
+│   │                                   #   or a missing parquet ⇒ re-land that partition.
 │   ├── landing.py                      #   land_partition(): remote read_parquet → COPY TO bronze hive path.
 │   │                                   #   .tmp + atomic os.replace. Enforces HTTP_SLEEP_S and MAX_FILES_PER_RUN.
 │   ├── retry.py                        #   bounded exponential backoff; classifies the 919-byte CloudFront 403
@@ -521,7 +522,7 @@ nyc-mobility-lakehouse/
 │   ├── lakehouse/ test_layout.py · test_session.py
 │   │   ├── test_conform.py             #   ★ CONTRACT: each service conforms to UNIFIED_TRIP_SCHEMA exactly
 │   │   ├── test_schema_drift.py        #   ★ 2024-shaped and 2025-shaped inputs both conform
-│   │   └── test_idempotency.py         #   ★ ingest+silver TWICE ⇒ identical row count AND file checksums
+│   │   └── test_idempotency.py         #   ★ land once + TWO re-runs ⇒ both write zero; missing file re-lands
 │   ├── dq/ test_rules.py (all 14 vs a hand-labelled 50-row fixture) · test_engine.py (severity gating)
 │   ├── dbt/test_marts.py               #   ★ PARITY: mart output == an independent Polars computation
 │   ├── bench/test_stats.py             #   p50/p95 + bootstrap CI vs a known reference
@@ -611,16 +612,20 @@ hive paths; `retry.py` classifying the 919-byte CloudFront 403 as `RETRY_LATER`;
 `MAX_FILES_PER_RUN` enforcement; `01_ingest_bronze.py --scope --services --months --dry-run --force`.
 
 **DEMO:** `make ingest SCOPE=smoke`; **Ctrl-C it mid-file**; re-run — it resumes exactly where it
-stopped, leaves **no partial parquet on disk**, and a third run writes **zero** new rows
-(`SKIPPED_UNCHANGED`). Show `SELECT state, count(*) FROM meta._ingest_manifest GROUP BY 1`.
+stopped and leaves **no partial parquet on disk**. Then run it twice more: both consecutive
+no-change runs write **zero** new rows (`VERIFIED → SKIPPED_UNCHANGED` and
+`SKIPPED_UNCHANGED → SKIPPED_UNCHANGED`). A skip requires both a terminal manifest state and a
+present partition parquet; deleting the parquet forces a re-land. Show
+`SELECT state, count(*) FROM meta._ingest_manifest GROUP BY 1`.
 
 **VERIFY:**
 ```bash
 make ingest SCOPE=smoke            # then Ctrl-C during file 2
 find data/lake/bronze -name '*.tmp' | wc -l     # MUST be 0
 make ingest SCOPE=smoke            # resumes; completes
-make ingest SCOPE=smoke            # third pass
-# assert from the manifest: rows_landed summed over this run == 0
+make ingest SCOPE=smoke            # first no-change re-run: writes 0
+make ingest SCOPE=smoke            # second consecutive no-change re-run: writes 0
+# assert from per-run summaries: rows written == 0 on BOTH re-runs
 uv run pytest -q tests/ingestion tests/lakehouse/test_idempotency.py
 ```
 The ★ idempotency test lands **here**, not later. This is the single most convincing behaviour in the
@@ -1087,11 +1092,11 @@ count (asserted in tests).`
 | Operation | Partitions touched | Files read | Rows written | Wall-clock | Peak RSS | Row count after | Idempotent? |
 |---|---|---|---|---|---|---|---|
 
-Five rows: `full build (159 partitions)` · `+1 new month (3 partitions)` · `re-run, no changes
-(0 partitions)` · `single-partition backfill (fhvhv 2025-03)` · `etag change forces re-land
-(1 partition)`. **The `re-run, no changes` row MUST show `Rows written = 0` and an unchanged
-`Row count after`.** This is the single most convincing row in the whole README for a
-data-engineering reviewer.
+Six rows: `full build (159 partitions)` · `+1 new month (3 partitions)` · `re-run 1, no changes
+(0 partitions)` · `re-run 2, no changes (0 partitions)` · `single-partition backfill (fhvhv
+2025-03)` · `etag change forces re-land (1 partition)`. **Both consecutive `re-run, no changes`
+rows MUST show `Rows written = 0` and the same unchanged `Row count after`.** Together they prove
+the skip from both `VERIFIED` and `SKIPPED_UNCHANGED`; one re-run proves only the former.
 
 **Table 6 — Analytical findings**
 
@@ -1151,7 +1156,7 @@ flowchart LR
     gold --> dash
     gold --> rep
     ing -.->|"upsert state"| man
-    man -.->|"SKIPPED_UNCHANGED / re-land on etag change"| ing
+    man -.->|"terminal state + parquet present => skip<br/>etag change or missing parquet => re-land"| ing
 
     silver === boundary{{"write path ⊥ read path<br/>the lake on disk is the only contract<br/>no arrow crosses this in the import graph"}}
     boundary === dbtx
@@ -1167,14 +1172,16 @@ incrementality is *state*, not a flag — and the boundary node is asserted by
 ```mermaid
 stateDiagram-v2
     [*] --> DISCOVERED : probe.py HEAD returns 200
-    DISCOVERED --> SKIPPED_UNCHANGED : etag == manifest.etag
-    DISCOVERED --> CLAIMED : new partition, or etag changed
+    DISCOVERED --> CLAIMED : new partition
     CLAIMED --> LANDED : COPY TO .tmp then os.replace
     CLAIMED --> FAILED : HTTP 403 (CloudFront WAF, 919-byte body)
     FAILED --> CLAIMED : retry with backoff (bounded, attempts < 8)
     LANDED --> VERIFIED : row_count(bronze) == expected
     LANDED --> FAILED : row_count mismatch
-    VERIFIED --> CLAIMED : etag changed upstream (restatement)
+    VERIFIED --> SKIPPED_UNCHANGED : etag unchanged AND parquet present
+    SKIPPED_UNCHANGED --> SKIPPED_UNCHANGED : etag unchanged AND parquet present
+    VERIFIED --> CLAIMED : etag changed OR parquet missing
+    SKIPPED_UNCHANGED --> CLAIMED : etag changed OR parquet missing
     SKIPPED_UNCHANGED --> [*]
     VERIFIED --> [*]
     note right of CLAIMED
@@ -1183,10 +1190,16 @@ stateDiagram-v2
         so no state is ever observed
         with a torn parquet file.
     end note
+    note right of SKIPPED_UNCHANGED
+        Terminal manifest state alone is
+        insufficient. The expected partition
+        parquet must also be present.
+    end note
 ```
 ````
 *Sentence beneath:* this is the visual answer to *"is your pipeline actually idempotent?"* — the
-`etag unchanged → SKIPPED_UNCHANGED` edge is Table 5 row 3.
+two edges into `SKIPPED_UNCHANGED` are the two consecutive zero-write Table 5 rows, and the missing
+parquet edges preserve the safety property that a manifest row never substitutes for data.
 
 **D3 — `medallion-lineage.mmd`** (the schema-drift contract):
 
@@ -1323,7 +1336,7 @@ aspirational. The five ★ tests carry the repo:
 |---|---|
 | `tests/lakehouse/test_conform.py` | each service conforms to `UNIFIED_TRIP_SCHEMA` **exactly** — names, order, dtypes |
 | `tests/lakehouse/test_schema_drift.py` | a 2024-shaped fixture (no `cbd_congestion_fee`) and a 2025-shaped one both conform; injecting an unexpected column raises a **named** error |
-| `tests/lakehouse/test_idempotency.py` | ingest+silver twice ⇒ identical row count, identical per-file sha256, `rows_written == 0` on pass 2 |
+| `tests/lakehouse/test_idempotency.py` | land once, then run twice ⇒ both re-runs have identical row counts/checksums and `rows_written == 0`; a missing parquet under either terminal state re-lands |
 | `tests/dbt/test_marts.py` | mart output **==** an independent Polars computation over `data/sample/` |
 | `tests/test_architecture.py` | `ast` import graph: `dashboard ⊥ {ingestion, lakehouse, dq}`; `ingestion ⊥ {dbt, dashboard, orchestration}`; the `00`–`06` pipeline runs with `orchestration/` deleted; no `pl.read_parquet` on a lake path |
 
@@ -1525,7 +1538,7 @@ Taken from the spec, with C1–C3 resolved per §0.3. Every one is a command, no
 | AC-3 | **Headline number is file-derived.** Every grouped-digit number in `README.md` also appears as a comma-rendered integer in `reports/scale.json`. Deleting `scale.json` and re-running `make count && make report` reproduces the identical README bytes. | `scripts/check_numbers.py`, `docs-drift.yml` |
 | AC-4 | **Scale target met and honestly stated.** `make count SCOPE=full` completes and `scale.json` records **≥ 900,000,000** rows across 159 files. The README states that exact integer. If it is under 1e9, the strings `1 billion` / `1B` / `~1B` appear **nowhere**. | `docs-drift.yml` final step |
 | AC-5 | **RAM ceiling never breached.** Every stage records `ru_maxrss` into `reports/`; **no recorded peak at `SCOPE=full` exceeds 24.0 GB**. Tables 1 and 2 both carry a populated Peak RSS column. PRAGMAs are set in exactly one place. | `grep -rc memory_limit --include='*.py' ingestion lakehouse dq bench dashboard orchestration` → only `lakehouse/session.py` (C2) |
-| AC-6 | **Idempotency is proven.** `test_idempotency.py` asserts identical row count, identical per-file sha256, and `rows_written == 0` on pass 2. Table 5's `re-run, no changes` row shows `0` partitions and `0` rows written. | `uv run pytest tests/lakehouse/test_idempotency.py` |
+| AC-6 | **Idempotency is proven.** `test_idempotency.py` asserts identical row count, identical per-file sha256, and `rows_written == 0` on each of two consecutive re-runs; it also proves that a terminal manifest row with a missing parquet re-lands. Table 5 carries both no-change operations separately, each with `0` partitions and `0` rows written. | `uv run pytest tests/lakehouse/test_idempotency.py` |
 | AC-7 | **Schema-drift contract holds across the real boundary.** 2024-shaped and 2025-shaped fixtures plus all three service shapes (19/20/21/25 cols) each produce `UNIFIED_TRIP_SCHEMA` with identical names, order, dtypes. An injected unexpected column causes a **loud, named** failure, not a silent drop. | `uv run pytest tests/lakehouse/test_schema_drift.py` |
 | AC-8 | **Architectural boundaries enforced by a test.** `ast` import-graph assertions per §8.1, and the `00`–`06` pipeline runs with `orchestration/` deleted from disk. | `uv run pytest tests/test_architecture.py` |
 | AC-9 | **DQ evidence is real and accounted for.** All 14 rules implemented and evaluated; `gold.fct_data_quality` non-empty at `SCOPE=dev`; `DATA-QUALITY.md` shows a **nonzero measured** fail rate for `pickup_ts_in_file_month`; `count(fct_trip) + count(quarantine_trip) == count(silver)`. | `make dq SCOPE=dev` + `tests/dq` |

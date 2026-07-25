@@ -21,9 +21,38 @@ from typing import Any
 
 import structlog
 
+from lakehouse.publication import GENERATED_DOCUMENT_PATHS
+
 log = structlog.get_logger(__name__)
 
 _BYTES_PER_GB = 1024**3
+
+#: Repository paths capable of changing a measurement. Generated reports and
+#: narrative documentation are outputs, not inputs, and are intentionally absent.
+MEASUREMENT_INPUT_PATHS: tuple[str, ...] = (
+    "*.py",
+    "cfg",
+    "ingestion",
+    "lakehouse",
+    "dq",
+    "bench",
+    "dbt",
+    "orchestration",
+    "dashboard",
+    "scripts",
+    "sql",
+    "tests",
+    "data/sample",
+    "Makefile",
+    "pyproject.toml",
+    "uv.lock",
+    ".python-version",
+    ".env.example",
+    "Dockerfile",
+    "docker-compose.yml",
+    "docker-compose.override.yml",
+    "entrypoint.sh",
+)
 
 
 def configure_logging(level: str = "INFO") -> None:
@@ -107,16 +136,38 @@ def git_sha(short: bool = True) -> str:
     return out.stdout.strip() or "unknown"
 
 
-def git_dirty() -> bool | None:
-    """Return whether the repository has tracked or untracked changes.
+def git_dirty(repo_root: Path | None = None) -> bool | None:
+    """Return whether measurement-relevant files have tracked or untracked changes.
+
+    Git inspects source, configuration, dependency, fixture, and runtime-build
+    inputs only. The reporting workflow's tracked Markdown outputs are also
+    defensively excluded using the same path constants as their writers, so that
+    list cannot drift.
+
+    Parameters
+    ----------
+    repo_root
+        Repository to inspect. Defaults to this module's repository root. The
+        override exists so the path-filtering contract can be tested against a
+        real isolated Git repository.
 
     Returns
     -------
     bool or None
-        ``True`` when ``git status --porcelain`` emits any entry, ``False`` for
-        a clean tree, and ``None`` when Git cannot inspect the working tree.
+        ``True`` when the filtered ``git status --porcelain`` emits any entry,
+        ``False`` for a clean measurement input tree, and ``None`` when Git
+        cannot inspect the working tree.
     """
-    argv = ["git", "status", "--porcelain"]
+    argv = [
+        "git",
+        "status",
+        "--porcelain",
+        "--untracked-files=all",
+        "--",
+        *MEASUREMENT_INPUT_PATHS,
+        *(f":(exclude,top){path.as_posix()}" for path in GENERATED_DOCUMENT_PATHS),
+    ]
+    working_tree = repo_root or Path(__file__).resolve().parent.parent
     try:
         result = subprocess.run(  # noqa: S603 — fixed argv, no shell, no user input
             argv,
@@ -124,7 +175,7 @@ def git_dirty() -> bool | None:
             text=True,
             timeout=10,
             check=False,
-            cwd=Path(__file__).resolve().parent.parent,
+            cwd=working_tree,
         )
     except (OSError, subprocess.SubprocessError):
         return None

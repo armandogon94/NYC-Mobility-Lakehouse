@@ -33,7 +33,11 @@ Six mitigations, all of them, all on by default:
    in every probe loop.
 4. **`MAX_FILES_PER_RUN=40`**, so a 159-file backfill is a sequence of bounded
    sessions rather than one unbounded overnight command.
-5. **A manifest**, so a 403 costs **one file, not the run**.
+5. **A manifest**, so a 403 costs **one file, not the run**. Its skip invariant is
+   deliberately two-part: the existing state must be terminal (`VERIFIED` or
+   `SKIPPED_UNCHANGED`) **and** the expected partition Parquet must still be
+   present. A terminal row whose file is missing re-enters `CLAIMED`; an etag
+   change does the same.
 6. **`ingestion/retry.py` classifies a 403 from this host as `RETRY_LATER`, never
    `FATAL`** — and `RETRY_LATER` stops the run *cleanly* rather than retrying in
    place, because retrying inside the penalty box lengthens it.

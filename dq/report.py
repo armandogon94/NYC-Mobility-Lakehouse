@@ -14,6 +14,7 @@ from typing import Any
 import duckdb
 
 from cfg.schema import DQConfig
+from lakehouse.publication import DATA_QUALITY_DOCUMENT_PATH, path_from_reports_directory
 from lakehouse.runmeta import format_git_provenance
 
 
@@ -188,6 +189,6 @@ def write_report(text: str, reports_dir: Path) -> Path:
         The written path.
     """
     reports_dir.mkdir(parents=True, exist_ok=True)
-    path = reports_dir / "DATA-QUALITY.md"
+    path = path_from_reports_directory(reports_dir, DATA_QUALITY_DOCUMENT_PATH)
     path.write_text(text, encoding="utf-8")
     return path

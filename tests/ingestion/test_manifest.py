@@ -54,6 +54,8 @@ def test_new_partition_may_not_enter_as_verified():
         (State.LANDED, State.VERIFIED),
         (State.FAILED, State.CLAIMED),
         (State.VERIFIED, State.CLAIMED),
+        # A present partition may be skipped on every consecutive no-change run.
+        (State.SKIPPED_UNCHANGED, State.SKIPPED_UNCHANGED),
     ],
 )
 def test_legal_transitions(current, target):
@@ -113,7 +115,7 @@ def test_rows_landed_survives_a_later_state_only_update(con):
 
 # ── incrementality: the decision that makes Table 5 true ─────────────────────
 def test_unseen_partition_needs_landing(con):
-    land, reason = Manifest(con).needs_landing(*KEY, "etag-1")
+    land, reason = Manifest(con).needs_landing(*KEY, "etag-1", partition_exists=False)
     assert land is True
     assert "never landed" in reason
 
@@ -124,7 +126,7 @@ def test_verified_partition_with_unchanged_etag_is_skipped(con):
     m.upsert(row(State.CLAIMED, etag="etag-1"))
     m.upsert(row(State.LANDED, etag="etag-1", rows_landed=5))
     m.upsert(row(State.VERIFIED, etag="etag-1", rows_landed=5))
-    land, reason = m.needs_landing(*KEY, "etag-1")
+    land, reason = m.needs_landing(*KEY, "etag-1", partition_exists=True)
     assert land is False
     assert "unchanged" in reason
 
@@ -135,15 +137,42 @@ def test_etag_change_forces_a_re_land(con):
     m.upsert(row(State.CLAIMED, etag="etag-1"))
     m.upsert(row(State.LANDED, etag="etag-1", rows_landed=5))
     m.upsert(row(State.VERIFIED, etag="etag-1", rows_landed=5))
-    land, reason = m.needs_landing(*KEY, "etag-2")
+    land, reason = m.needs_landing(*KEY, "etag-2", partition_exists=True)
     assert land is True
     assert "restatement" in reason
+
+
+def test_etag_change_forces_a_re_land_from_skipped_unchanged(con):
+    m = Manifest(con)
+    m.upsert(row(State.DISCOVERED, etag="etag-1"))
+    m.upsert(row(State.CLAIMED, etag="etag-1"))
+    m.upsert(row(State.LANDED, etag="etag-1", rows_landed=5))
+    m.upsert(row(State.VERIFIED, etag="etag-1", rows_landed=5))
+    m.upsert(row(State.SKIPPED_UNCHANGED, etag="etag-1"))
+
+    land, reason = m.needs_landing(*KEY, "etag-2", partition_exists=True)
+
+    assert land is True
+    assert reason == "etag changed upstream (etag-1 -> etag-2): city restatement"
+
+
+def test_etag_change_reason_wins_when_terminal_parquet_is_also_missing(con):
+    m = Manifest(con)
+    m.upsert(row(State.DISCOVERED, etag="etag-1"))
+    m.upsert(row(State.CLAIMED, etag="etag-1"))
+    m.upsert(row(State.LANDED, etag="etag-1", rows_landed=5))
+    m.upsert(row(State.VERIFIED, etag="etag-1", rows_landed=5))
+
+    land, reason = m.needs_landing(*KEY, "etag-2", partition_exists=False)
+
+    assert land is True
+    assert reason == "etag changed upstream (etag-1 -> etag-2): city restatement"
 
 
 def test_failed_partition_is_retried(con):
     m = Manifest(con)
     m.upsert(row(State.FAILED, error="HTTP 403"), validate=False)
-    land, reason = m.needs_landing(*KEY, "etag-1")
+    land, reason = m.needs_landing(*KEY, "etag-1", partition_exists=False)
     assert land is True
     assert "FAILED" in reason
 
@@ -154,7 +183,7 @@ def test_force_overrides_a_clean_skip(con):
     m.upsert(row(State.CLAIMED, etag="e"))
     m.upsert(row(State.LANDED, etag="e", rows_landed=1))
     m.upsert(row(State.VERIFIED, etag="e", rows_landed=1))
-    land, reason = m.needs_landing(*KEY, "e", force=True)
+    land, reason = m.needs_landing(*KEY, "e", partition_exists=True, force=True)
     assert land is True
     assert "--force" in reason
 
@@ -165,9 +194,22 @@ def test_no_etag_on_either_side_cannot_prove_unchanged(con):
     m.upsert(row(State.CLAIMED))
     m.upsert(row(State.LANDED, rows_landed=1))
     m.upsert(row(State.VERIFIED, rows_landed=1))
-    land, reason = m.needs_landing(*KEY, None)
+    land, reason = m.needs_landing(*KEY, None, partition_exists=True)
     assert land is True, "absence of evidence is not evidence of sameness"
     assert "cannot prove" in reason
+
+
+def test_no_etag_reason_wins_when_terminal_parquet_is_also_missing(con):
+    m = Manifest(con)
+    m.upsert(row(State.DISCOVERED))
+    m.upsert(row(State.CLAIMED))
+    m.upsert(row(State.LANDED, rows_landed=1))
+    m.upsert(row(State.VERIFIED, rows_landed=1))
+
+    land, reason = m.needs_landing(*KEY, None, partition_exists=False)
+
+    assert land is True
+    assert reason == "no etag recorded on either side; cannot prove the file is unchanged"
 
 
 # ── reporting helpers ────────────────────────────────────────────────────────

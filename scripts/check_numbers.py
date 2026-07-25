@@ -30,6 +30,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from lakehouse.publication import GENERATED_DOCUMENT_PATHS
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 #: Files whose integers are considered measured. Every one is written by a make
@@ -51,7 +53,7 @@ ARTIFACT_GLOBS: tuple[str, ...] = (
 )
 
 #: Documents whose grouped-digit numbers must be traceable.
-DOCUMENTS: tuple[str, ...] = ("README.md", "reports/RESULTS.md", "reports/DATA-QUALITY.md")
+DOCUMENTS: tuple[str, ...] = tuple(path.as_posix() for path in GENERATED_DOCUMENT_PATHS)
 
 GROUPED = re.compile(r"\d{1,3}(?:,\d{3})+")
 

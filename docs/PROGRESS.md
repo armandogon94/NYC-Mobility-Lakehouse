@@ -1,6 +1,45 @@
 # PROGRESS — `26-nyc-mobility-lakehouse`
 
-**Status: measurement-integrity repair complete in the working tree; not committed by instruction.**
+**Status: idempotency and provenance correctness repair implemented and reviewed in the working
+tree; not committed by instruction. The task-focused suite and three static gates pass; the full
+suite is blocked by pre-existing missing benchmark evidence under `reports/`.**
+
+## 2026-07-25 — consecutive-rerun idempotency and provenance repair
+
+- Captured the required pre-fix RED failure with
+  `UV_CACHE_DIR=/private/tmp/uvcache26 uv run pytest -q
+  tests/lakehouse/test_idempotency.py::test_two_consecutive_reruns_both_write_zero_rows`:
+  the first re-run wrote zero rows, but the second failed with
+  `AssertionError: the second consecutive no-change re-run must write nothing` and `assert 3 == 0`.
+- Fixed the skip invariant: `VERIFIED` and `SKIPPED_UNCHANGED` both skip only when the expected
+  bronze partition parquet is present. A missing parquet or changed etag re-lands. The only new
+  state-machine edge is the commented `SKIPPED_UNCHANGED -> SKIPPED_UNCHANGED` self-transition.
+- `scripts/measure_incrementality.py` now records two consecutive no-change re-runs separately, and
+  `06_report.py` refuses an incrementality artifact that does not prove both zero-write operations.
+- Chose provenance option (a): `git_dirty` inspects measurement source/config/dependency/fixture
+  inputs, not generated outputs. The three regenerated tracked Markdown paths are shared by their
+  writers and the provenance filter through `lakehouse/publication.py`.
+- No file under `reports/` was modified, and no command wrote to `data/lake/`.
+- The task-focused regression suite passes:
+  `UV_CACHE_DIR=/private/tmp/uvcache26 uv run pytest -q
+  tests/lakehouse/test_idempotency.py tests/ingestion/test_manifest.py
+  tests/test_publication_hygiene.py tests/test_orchestration_sensors.py`.
+- Final gates: `ruff check` passes; `ruff format --check` reports `87 files already formatted`;
+  strict MyPy reports `Success: no issues found in 36 source files`.
+- **BLOCKED — pre-existing full-suite evidence failure:** `uv run pytest -q` has only three
+  failures, all in `tests/bench/test_raw_trials_audit.py`. The tracked
+  `reports/benchmarks/summary.json` names
+  `reports/benchmarks/raw/trials_20260725T064742Z-e6dfad3e.jsonl`, but that raw file is absent and
+  the summary has neither `raw_trials_sha256` nor `raw_trials_line_count`. Repairing that baseline
+  requires restoring/regenerating files under `reports/`, which this task expressly forbids. No
+  assertion was weakened.
+- **Known stale artifacts by instruction:** `reports/incrementality.json` and its rendered Table 5
+  still describe the prior one-rerun measurement until the owner re-runs the measurement. The
+  committed diagram SVGs were not regenerated because browser use was prohibited; the authoritative
+  Mermaid sources and inline documentation are current.
+- **NEXT ACTION:** the owner restores the missing benchmark raw-trial evidence (or regenerates the
+  smoke benchmark with `UV_CACHE_DIR=/private/tmp/uvcache26 make bench SCOPE=smoke`) and re-runs
+  `UV_CACHE_DIR=/private/tmp/uvcache26 uv run pytest -q`.
 
 ## 2026-07-25 — measurement-integrity repair
 
@@ -57,7 +96,7 @@ Commit after each slice and tag the boundary (`slice-0`, `slice-1`, …).
 - [ ] `ingestion/landing.py` — `.tmp` + atomic `os.replace`, hive paths, `HTTP_SLEEP_S`, `MAX_FILES_PER_RUN`
 - [ ] `ingestion/retry.py` — 919-byte CloudFront 403 WAF body classified `RETRY_LATER`, not `FATAL`
 - [ ] `01_ingest_bronze.py --scope --services --months --dry-run --force`
-- [ ] **DEMO** Ctrl-C mid-file → resume → zero `.tmp` files left → third run writes 0 rows
+- [ ] **DEMO** Ctrl-C mid-file → resume → zero `.tmp` files left → both consecutive no-change re-runs write 0 rows; missing parquet re-lands
 - [ ] `tests/ingestion/test_manifest.py`, `test_retry.py`, `tests/lakehouse/test_idempotency.py` ★
 - [ ] VERIFY passed
 

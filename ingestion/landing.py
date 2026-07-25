@@ -307,7 +307,15 @@ def land_scope(
                 )
             )
 
-        should_land, reason = manifest.needs_landing(service, year, month, etag, force=force)
+        bronze_file_exists = partition_file(lake_root, "bronze", service, year, month).is_file()
+        should_land, reason = manifest.needs_landing(
+            service,
+            year,
+            month,
+            etag,
+            partition_exists=bronze_file_exists,
+            force=force,
+        )
         if not should_land:
             manifest.upsert(
                 ManifestRow(
@@ -321,8 +329,7 @@ def land_scope(
                     attempts=(existing.attempts if existing else 0),
                     run_id=run_id,
                     git_sha=sha,
-                ),
-                validate=False,
+                )
             )
             results.append(
                 LandingResult(

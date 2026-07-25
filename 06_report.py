@@ -35,6 +35,7 @@ from typing import Any
 
 from bench.audit import validate_summary_raw_trials
 from lakehouse.cli import add_common_args, build_context, fmt_int
+from lakehouse.publication import README_DOCUMENT_PATH, RESULTS_DOCUMENT_PATH
 from lakehouse.runmeta import format_git_provenance
 
 REPO_ROOT = Path(__file__).resolve().parent
@@ -49,6 +50,10 @@ INCREMENTAL_NUMERIC_FIELDS = (
     "wall_seconds",
     "peak_rss_gb",
     "row_count_after",
+)
+EXPECTED_NO_CHANGE_RERUNS = (
+    "re-run 1, nothing changed upstream",
+    "re-run 2, nothing changed upstream",
 )
 
 
@@ -128,11 +133,13 @@ def pct(value: float | None, places: int = 4) -> str:
 
 
 def validate_incrementality_artifact(artifact: dict[str, Any]) -> None:
-    """Reject missing-measurement sentinels before they reach Table 5.
+    """Reject incomplete or false incrementality evidence before Table 5.
 
     ``measurement_status`` describes whether every numeric operation field was
     measured. A partially measured row names its null fields explicitly in
-    ``not_measured_fields`` and carries one human-readable reason.
+    ``not_measured_fields`` and carries one human-readable reason. The artifact
+    must also contain two consecutive measured no-change re-runs; both must write
+    zero rows, touch zero partitions, and preserve the same row count.
 
     Parameters
     ----------
@@ -143,7 +150,8 @@ def validate_incrementality_artifact(artifact: dict[str, Any]) -> None:
     ------
     ValueError
         If statuses are absent/inconsistent, an unmeasured field is numeric
-        (including ``0.0``), or a null lacks a stated reason.
+        (including ``0.0``), a null lacks a stated reason, or the two-rerun
+        idempotency contract is absent or false.
     """
     operations = artifact.get("operations")
     if not isinstance(operations, list):
@@ -188,6 +196,39 @@ def validate_incrementality_artifact(artifact: dict[str, Any]) -> None:
                 raise ValueError(f"{label}: {field} is null without not_measured status")
             if isinstance(value, bool) or not isinstance(value, int | float):
                 raise ValueError(f"{label}: {field} must be numeric or an explained null")
+
+    operation_rows = [
+        operation for operation in operations if operation.get("operation_type") == "operation"
+    ]
+    rerun_positions = [
+        index
+        for index, operation in enumerate(operation_rows)
+        if operation.get("operation") in EXPECTED_NO_CHANGE_RERUNS
+    ]
+    reruns = [operation_rows[index] for index in rerun_positions]
+    rerun_labels = tuple(str(operation.get("operation")) for operation in reruns)
+    if (
+        rerun_labels != EXPECTED_NO_CHANGE_RERUNS
+        or len(rerun_positions) != 2
+        or rerun_positions[1] != rerun_positions[0] + 1
+    ):
+        raise ValueError(
+            "incrementality artifact must contain ordered, adjacent re-run 1 and "
+            "re-run 2 no-change operations"
+        )
+    row_counts = {operation["row_count_after"] for operation in reruns}
+    for operation in reruns:
+        label = str(operation["operation"])
+        if operation["measurement_status"] != "measured":
+            raise ValueError(f"{label}: consecutive no-change re-run must be measured")
+        if operation["partitions_touched"] != 0 or operation["rows_written"] != 0:
+            raise ValueError(f"{label}: no-change re-run must touch and write zero")
+        if operation.get("all_partitions_skipped") is not True:
+            raise ValueError(f"{label}: no-change re-run did not skip every expected partition")
+        if operation.get("idempotent") is not True:
+            raise ValueError(f"{label}: no-change re-run is not idempotent")
+    if len(row_counts) != 1:
+        raise ValueError("consecutive no-change re-runs changed the lake row count")
 
 
 # ── Table 1 ──────────────────────────────────────────────────────────────────
@@ -983,9 +1024,9 @@ def main(args: argparse.Namespace) -> int:
         return 0
 
     results = render_results(artifacts)
-    (REPORTS / "RESULTS.md").write_text(results, encoding="utf-8")
+    (REPO_ROOT / RESULTS_DOCUMENT_PATH).write_text(results, encoding="utf-8")
 
-    readme = REPO_ROOT / "README.md"
+    readme = REPO_ROOT / README_DOCUMENT_PATH
     changed = inject(readme, render_readme_block(artifacts))
 
     print(f"reports/RESULTS.md written ({len(results):,} bytes)")

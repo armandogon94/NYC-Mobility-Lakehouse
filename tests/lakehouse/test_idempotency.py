@@ -115,6 +115,66 @@ def test_second_pass_writes_zero_rows(con, offline_scope, lake_root, fixture_sam
     assert Manifest(con).state_counts() == {str(State.SKIPPED_UNCHANGED): 3}
 
 
+def test_two_consecutive_reruns_both_write_zero_rows(
+    con, offline_scope, lake_root, fixture_sample_dir
+):
+    run_pipeline(con, offline_scope, lake_root, fixture_sample_dir)
+    bronze_root = lake_root / "bronze"
+    initial_checksums = {
+        path.relative_to(bronze_root).as_posix(): sha256(path)
+        for path in sorted(bronze_root.rglob("*.parquet"))
+    }
+    initial_silver_rows = con.execute(
+        f"SELECT count(*) FROM read_parquet('{lake_root}/silver/**/*.parquet')"
+    ).fetchone()[0]
+
+    first_rerun = run_pipeline(con, offline_scope, lake_root, fixture_sample_dir)
+    first_checksums = {
+        path.relative_to(bronze_root).as_posix(): sha256(path)
+        for path in sorted(bronze_root.rglob("*.parquet"))
+    }
+    first_silver_rows = con.execute(
+        f"SELECT count(*) FROM read_parquet('{lake_root}/silver/**/*.parquet')"
+    ).fetchone()[0]
+    second_rerun = run_pipeline(con, offline_scope, lake_root, fixture_sample_dir)
+    second_checksums = {
+        path.relative_to(bronze_root).as_posix(): sha256(path)
+        for path in sorted(bronze_root.rglob("*.parquet"))
+    }
+    second_silver_rows = con.execute(
+        f"SELECT count(*) FROM read_parquet('{lake_root}/silver/**/*.parquet')"
+    ).fetchone()[0]
+
+    assert first_rerun.rows_written == 0, "the first no-change re-run must write nothing"
+    assert first_rerun.partitions_touched == 0
+    assert first_silver_rows == initial_silver_rows
+    assert first_checksums == initial_checksums
+    assert second_rerun.rows_written == 0, (
+        "the second consecutive no-change re-run must write nothing"
+    )
+    assert second_rerun.partitions_touched == 0
+    assert second_silver_rows == initial_silver_rows
+    assert second_checksums == initial_checksums
+
+
+@pytest.mark.parametrize("reruns_before_delete", [0, 1])
+def test_terminal_manifest_row_with_missing_parquet_relands(
+    con, offline_scope, lake_root, fixture_sample_dir, reruns_before_delete
+):
+    run_pipeline(con, offline_scope, lake_root, fixture_sample_dir)
+    for _ in range(reruns_before_delete):
+        run_pipeline(con, offline_scope, lake_root, fixture_sample_dir)
+
+    missing = partition_file(lake_root, "bronze", "yellow", 2025, 6)
+    missing.unlink()
+
+    recovery = run_pipeline(con, offline_scope, lake_root, fixture_sample_dir)
+
+    assert recovery.partitions_touched == 1
+    assert recovery.rows_written == 1
+    assert missing.is_file()
+
+
 def test_row_counts_are_identical_across_runs(con, offline_scope, lake_root, fixture_sample_dir):
     run_pipeline(con, offline_scope, lake_root, fixture_sample_dir)
     before = con.execute(
@@ -130,9 +190,12 @@ def test_row_counts_are_identical_across_runs(con, offline_scope, lake_root, fix
 def test_bronze_file_checksums_are_stable(con, offline_scope, lake_root, fixture_sample_dir):
     run_pipeline(con, offline_scope, lake_root, fixture_sample_dir)
     paths = sorted((lake_root / "bronze").rglob("*.parquet"))
-    first = {p.name: sha256(p) for p in paths}
+    first = {p.relative_to(lake_root / "bronze").as_posix(): sha256(p) for p in paths}
     run_pipeline(con, offline_scope, lake_root, fixture_sample_dir)
-    second = {p.name: sha256(p) for p in sorted((lake_root / "bronze").rglob("*.parquet"))}
+    second = {
+        p.relative_to(lake_root / "bronze").as_posix(): sha256(p)
+        for p in sorted((lake_root / "bronze").rglob("*.parquet"))
+    }
     assert first == second, "a skipped partition must not be rewritten at all"
 
 

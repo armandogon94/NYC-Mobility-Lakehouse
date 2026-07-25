@@ -5,10 +5,15 @@ from __future__ import annotations
 import importlib.util
 import json
 import resource
+import shutil
+import subprocess
 from pathlib import Path
 from types import ModuleType
 
 import pytest
+
+from ingestion.landing import LandingResult, RunSummary
+from ingestion.manifest import State
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -92,7 +97,7 @@ def test_incrementality_schema_rejects_numeric_not_measured_fields(invalid_value
                 "peak_rss_gb": None,
                 "row_count_after": 24240359,
                 "idempotent": True,
-            }
+            },
         ]
     }
 
@@ -116,7 +121,31 @@ def test_table5_renders_null_measurements_and_surfaces_the_reason():
                 "peak_rss_gb": None,
                 "row_count_after": 24240359,
                 "idempotent": True,
-            }
+            },
+            {
+                "operation": "re-run 1, nothing changed upstream",
+                "operation_type": "operation",
+                "measurement_status": "measured",
+                "partitions_touched": 0,
+                "rows_written": 0,
+                "wall_seconds": 0.1,
+                "peak_rss_gb": 0.1,
+                "row_count_after": 24240359,
+                "all_partitions_skipped": True,
+                "idempotent": True,
+            },
+            {
+                "operation": "re-run 2, nothing changed upstream",
+                "operation_type": "operation",
+                "measurement_status": "measured",
+                "partitions_touched": 0,
+                "rows_written": 0,
+                "wall_seconds": 0.1,
+                "peak_rss_gb": 0.1,
+                "row_count_after": 24240359,
+                "all_partitions_skipped": True,
+                "idempotent": True,
+            },
         ]
     }
 
@@ -126,6 +155,110 @@ def test_table5_renders_null_measurements_and_surfaces_the_reason():
     assert reason in rendered
     assert "None" not in rendered
     assert "0.0" not in rendered
+
+
+def test_incrementality_schema_requires_two_consecutive_zero_write_reruns():
+    report = load_script("06_report.py")
+    artifact = {
+        "operations": [
+            {
+                "operation": "re-run 1, nothing changed upstream",
+                "operation_type": "operation",
+                "measurement_status": "measured",
+                "partitions_touched": 0,
+                "rows_written": 0,
+                "wall_seconds": 0.1,
+                "peak_rss_gb": 0.1,
+                "row_count_after": 3,
+                "idempotent": True,
+            }
+        ]
+    }
+
+    with pytest.raises(ValueError, match="ordered, adjacent"):
+        report.validate_incrementality_artifact(artifact)
+
+
+@pytest.mark.parametrize("failing_rerun", [0, 1])
+def test_incrementality_schema_rejects_nonzero_on_either_consecutive_rerun(failing_rerun):
+    report = load_script("06_report.py")
+    reruns = [
+        {
+            "operation": f"re-run {index}, nothing changed upstream",
+            "operation_type": "operation",
+            "measurement_status": "measured",
+            "partitions_touched": 0,
+            "rows_written": 0,
+            "wall_seconds": 0.1,
+            "peak_rss_gb": 0.1,
+            "row_count_after": 3,
+            "all_partitions_skipped": True,
+            "idempotent": True,
+        }
+        for index in (1, 2)
+    ]
+    reruns[failing_rerun]["rows_written"] = 1
+    reruns[failing_rerun]["idempotent"] = False
+
+    with pytest.raises(ValueError, match="must touch and write zero"):
+        report.validate_incrementality_artifact({"operations": reruns})
+
+
+def test_incrementality_schema_rejects_reversed_consecutive_reruns():
+    report = load_script("06_report.py")
+    reruns = [
+        {
+            "operation": f"re-run {index}, nothing changed upstream",
+            "operation_type": "operation",
+            "measurement_status": "measured",
+            "partitions_touched": 0,
+            "rows_written": 0,
+            "wall_seconds": 0.1,
+            "peak_rss_gb": 0.1,
+            "row_count_after": 3,
+            "all_partitions_skipped": True,
+            "idempotent": True,
+        }
+        for index in (2, 1)
+    ]
+
+    with pytest.raises(ValueError, match="ordered, adjacent"):
+        report.validate_incrementality_artifact({"operations": reruns})
+
+
+@pytest.mark.parametrize(
+    "summary",
+    [
+        RunSummary(
+            results=(LandingResult("yellow", 2025, 6, State.FAILED, 0, 0),),
+        ),
+        RunSummary(
+            results=(LandingResult("yellow", 2025, 6, State.SKIPPED_UNCHANGED, 0, 0),),
+            rate_limited=True,
+        ),
+        RunSummary(
+            results=(LandingResult("yellow", 2025, 6, State.SKIPPED_UNCHANGED, 0, 0),),
+            hit_file_cap=True,
+        ),
+        RunSummary(results=()),
+    ],
+)
+def test_incrementality_measurement_rejects_incomplete_or_failed_zero_write_runs(summary):
+    measure = load_script("scripts/measure_incrementality.py")
+
+    assert measure._is_complete_no_change_rerun(summary, expected_partitions=1) is False
+
+
+def test_incrementality_measurement_requires_every_partition_to_skip():
+    measure = load_script("scripts/measure_incrementality.py")
+    summary = RunSummary(
+        results=(
+            LandingResult("yellow", 2025, 6, State.SKIPPED_UNCHANGED, 0, 0),
+            LandingResult("green", 2025, 6, State.SKIPPED_UNCHANGED, 0, 0),
+        )
+    )
+
+    assert measure._is_complete_no_change_rerun(summary, expected_partitions=2) is True
 
 
 def test_table6_never_labels_june_only_congestion_data_as_pre_post():
@@ -202,6 +335,59 @@ def test_run_meta_records_working_tree_state(monkeypatch):
     assert meta["git_dirty"] is True
 
 
+@pytest.fixture
+def isolated_publication_git_repo(tmp_path):
+    """Create a committed fixture repository for real path-filtering checks."""
+    publication = load_script("lakehouse/publication.py")
+    repo = tmp_path / "repo"
+    (repo / "ingestion").mkdir(parents=True)
+    (repo / "ingestion" / "manifest.py").write_text("TERMINAL = True\n", encoding="utf-8")
+    for document_path in publication.GENERATED_DOCUMENT_PATHS:
+        path = repo / document_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("baseline\n", encoding="utf-8")
+
+    git_executable = shutil.which("git")
+    assert git_executable is not None
+    subprocess.run([git_executable, "init", "--quiet"], cwd=repo, check=True)
+    subprocess.run([git_executable, "add", "."], cwd=repo, check=True)
+    subprocess.run(
+        [
+            git_executable,
+            "-c",
+            "user.name=Armando Gonzalez",
+            "-c",
+            "user.email=armandogon94@gmail.com",
+            "commit",
+            "--quiet",
+            "-m",
+            "test: establish fixture baseline",
+        ],
+        cwd=repo,
+        check=True,
+    )
+    return repo
+
+
+def test_git_dirty_ignores_regenerated_publication_documents(isolated_publication_git_repo):
+    publication = load_script("lakehouse/publication.py")
+    runmeta = load_script("lakehouse/runmeta.py")
+    for document_path in publication.GENERATED_DOCUMENT_PATHS:
+        (isolated_publication_git_repo / document_path).write_text(
+            "regenerated\n", encoding="utf-8"
+        )
+
+    assert runmeta.git_dirty(isolated_publication_git_repo) is False
+
+
+def test_git_dirty_detects_a_modified_source_file(isolated_publication_git_repo):
+    runmeta = load_script("lakehouse/runmeta.py")
+    source = isolated_publication_git_repo / "ingestion" / "manifest.py"
+    source.write_text("TERMINAL = False\n", encoding="utf-8")
+
+    assert runmeta.git_dirty(isolated_publication_git_repo) is True
+
+
 def test_benchmark_renderer_cites_the_trials_run_id_not_a_summary_id():
     report = load_script("06_report.py")
     rendered = report.table2(
@@ -268,3 +454,39 @@ def test_unverifiable_publication_claims_do_not_return():
     assert "over 15 minutes" not in checked
     assert ">15 minutes" not in checked
     assert "16.6 s" not in checked
+
+
+def test_every_tracked_python_location_is_a_declared_measurement_input():
+    """`MEASUREMENT_INPUT_PATHS` is an allow-list, so it must not silently fall behind.
+
+    `git_dirty` only inspects the paths named there. A new top-level package that
+    nobody added to the list would therefore be invisible to provenance: you could
+    change the code that produces a number and the run would still record
+    `git_dirty: false`. This test makes adding a package and forgetting the list a
+    test failure rather than a silent provenance hole.
+    """
+    import subprocess
+
+    from lakehouse.runmeta import MEASUREMENT_INPUT_PATHS
+
+    tracked = subprocess.run(
+        ["git", "ls-files", "*.py"],  # noqa: S607 - git from PATH, fixed argv, no shell
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    covered = set(MEASUREMENT_INPUT_PATHS)
+    uncovered = sorted(
+        {
+            path.split("/", 1)[0] if "/" in path else path
+            for path in tracked
+            if (path.split("/", 1)[0] if "/" in path else path) not in covered
+            and not ("/" not in path and "*.py" in covered)
+        }
+    )
+    assert not uncovered, (
+        f"tracked Python lives in {uncovered}, which git_dirty does not inspect. "
+        "Add it to MEASUREMENT_INPUT_PATHS in lakehouse/runmeta.py, or a change "
+        "there will not mark a measurement's tree dirty."
+    )

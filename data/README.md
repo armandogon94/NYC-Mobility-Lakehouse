@@ -46,7 +46,7 @@ asserted exactly by `tests/lakehouse/test_conform.py`.
 | # | Column | Type | Nullable | Null by construction for | Meaning and units |
 |---|---|---|---|---|---|
 | 1 | `service` | VARCHAR | no | — | source service: yellow | green | fhvhv (DQ rule 12) |
-| 2 | `trip_id` | VARCHAR | no | — | md5 of the natural key (service, pickup_ts, dropoff_ts, pu, do, miles, total). Deterministic across re-runs, which is what makes ingestion idempotent; NOT a row number, so a duplicate is a real duplicate (DQ rule 13). |
+| 2 | `trip_id` | VARCHAR | no | — | md5 of the natural key (service, pickup_ts, dropoff_ts, pu, do, miles, total). Deterministic across rebuilds; NOT a row number, so a duplicate is a real duplicate (DQ rule 13). Landing idempotency is enforced separately by the manifest-plus-file invariant below. |
 | 3 | `pickup_ts` | TIMESTAMP | yes | — | trip start, local NYC wall clock exactly as published — never normalised to UTC, because the feed does not say which offset applied |
 | 4 | `dropoff_ts` | TIMESTAMP | yes | — | trip end, same clock and same non-normalisation as pickup_ts |
 | 5 | `pu_location_id` | INTEGER | yes | — | TLC pickup zone id, expected in 1-265 (DQ rule 7) |
@@ -119,7 +119,10 @@ meaningless perfect score.
 
 Published numbers are pinned to the **etag set** recorded in `reports/scale.json`
 (36 etags at this scope), not to a date. The city restates months;
-when an etag moves, the manifest re-lands that partition.
+when an etag moves, the manifest re-lands that partition. An unchanged etag skips
+only when the manifest state is terminal (`VERIFIED` or `SKIPPED_UNCHANGED`) **and**
+the expected bronze partition Parquet is present. If the manifest row outlives its
+file, the partition is re-landed.
 
 ## Measured dirtiness
 
