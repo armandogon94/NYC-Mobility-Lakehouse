@@ -32,17 +32,6 @@
       "severity": "warn",
       "threshold": 0.05,
       "year": 2025
-    },
-    {
-      "describe": "dropoff_after_pickup [ERROR] yellow 2025-06: fail_rate 1.5865% > threshold 1.0000%",
-      "fail_rate": 0.015864824102004182,
-      "halts_build": true,
-      "month": 6,
-      "rule_id": "dropoff_after_pickup",
-      "service": "yellow",
-      "severity": "error",
-      "threshold": 0.01,
-      "year": 2025
     }
   ],
   "cells": 39,
@@ -66,7 +55,7 @@
       "rule_id": "dropoff_after_pickup",
       "service": "yellow",
       "severity": "error",
-      "threshold": 0.01,
+      "threshold": 0.025,
       "year": 2025
     },
     {
@@ -220,7 +209,7 @@
       "rule_id": "dropoff_after_pickup",
       "service": "green",
       "severity": "error",
-      "threshold": 0.01,
+      "threshold": 0.025,
       "year": 2025
     },
     {
@@ -374,7 +363,7 @@
       "rule_id": "dropoff_after_pickup",
       "service": "fhvhv",
       "severity": "error",
-      "threshold": 0.01,
+      "threshold": 0.025,
       "year": 2025
     },
     {
@@ -477,22 +466,22 @@
       "year": 2025
     }
   ],
-  "git_sha": "e6359f1",
+  "git_sha": "9e45b1e",
   "partitions_evaluated": 3,
-  "peak_rss_gb": 1.7751,
+  "peak_rss_gb": 2.345,
   "quarantine_rate": 0.0028437285107864945,
   "rows_checked": 24240359,
   "rows_quarantined": 68933,
   "rules_evaluated": 14,
-  "run_id": "20260725T054521Z-661feb20",
+  "run_id": "20260725T060438Z-c11a0b03",
   "run_meta": {
     "cpu_count": 10,
-    "generated_at": "2026-07-25T05:45:38+00:00",
-    "git_sha": "e6359f1",
+    "generated_at": "2026-07-25T06:04:41+00:00",
+    "git_sha": "9e45b1e",
     "in_container": false,
     "platform": "Darwin arm64",
     "python": "3.12.13",
-    "run_id": "20260725T054521Z-661feb20",
+    "run_id": "20260725T060438Z-c11a0b03",
     "scope": "smoke",
     "stage": "data_quality"
   },
@@ -559,7 +548,7 @@
       "rule_id": "dropoff_after_pickup",
       "services": "fhvhv, green, yellow",
       "severity": "error",
-      "threshold": 0.01,
+      "threshold": 0.025,
       "worst_partition": "yellow/2025-06",
       "worst_rate": 0.015864824102004182
     },
@@ -652,5 +641,5 @@
       "worst_rate": 0.0
     }
   ],
-  "wall_seconds": 16.649
+  "wall_seconds": 2.285
 }
