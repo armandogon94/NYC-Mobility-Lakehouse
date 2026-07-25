@@ -67,7 +67,9 @@ reports/benchmarks/raw/*
 logs/
 *.log
 *.jsonl
-!reports/benchmarks/raw/trials_20260725T064742Z-e6dfad3e.jsonl
+# The trials behind the published summary, at a stable name so this rule never has
+# to be edited after a re-run. The run-id-stamped logs under raw/ stay local.
+!reports/benchmarks/published_trials.jsonl
 
 # ─────────────────────────────────────────────────────────────────────────────
 # dbt

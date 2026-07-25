@@ -33,6 +33,7 @@ Usage
 from __future__ import annotations
 
 import argparse
+import shutil
 import time
 from pathlib import Path
 from typing import Any
@@ -59,6 +60,9 @@ from lakehouse.runmeta import peak_rss_gb, run_meta, write_json
 from lakehouse.session import session
 
 REPO_ROOT = Path(__file__).resolve().parent
+#: Stable, committed copy of the trials behind the published summary. Named without a
+#: run id so .gitignore can un-ignore it once instead of after every benchmark run.
+PUBLISHED_TRIALS_PATH = REPO_ROOT / "reports" / "benchmarks" / "published_trials.jsonl"
 
 CONTAINER_BANNER = """
 ================================================================================
@@ -345,7 +349,15 @@ def main(args: argparse.Namespace) -> int:
 
     elapsed = time.perf_counter() - started
     verdicts = [r["verdict"] for r in ablation_rows if r["verdict"]]
-    raw_trials_sha256, raw_trials_line_count = raw_trials_metadata(sink.path)
+    # The run-id-stamped trial log stays local and gitignored — it accumulates one file
+    # per run. The trials that back the PUBLISHED summary are copied to a stable path
+    # that .gitignore un-ignores by name, so a fresh clone gets the observations and not
+    # only the conclusions. A run-id-dependent .gitignore rule would have to be edited
+    # by hand after every benchmark, which is how the raw trials went missing before.
+    published_trials = PUBLISHED_TRIALS_PATH
+    published_trials.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(sink.path, published_trials)
+    raw_trials_sha256, raw_trials_line_count = raw_trials_metadata(published_trials)
     payload = {
         "run_meta": run_meta(
             ctx.scope.name,
@@ -379,7 +391,8 @@ def main(args: argparse.Namespace) -> int:
         "wall_seconds": round(elapsed, 2),
         "process_peak_rss_gb_cumulative": round(peak_rss_gb(), 4),
         "trials_run_id": run_id,
-        "raw_trials": str(sink.path.relative_to(REPO_ROOT)),
+        "raw_trials": str(published_trials.relative_to(REPO_ROOT)),
+        "raw_trials_local_log": str(sink.path.relative_to(REPO_ROOT)),
         "raw_trials_sha256": raw_trials_sha256,
         "raw_trials_line_count": raw_trials_line_count,
         "cells": list(cells.values()),

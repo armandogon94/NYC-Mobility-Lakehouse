@@ -727,7 +727,22 @@ def render_readme_block(artifacts: dict[str, Any]) -> str:
     bench = artifacts["bench"]
     count_scope = scale["scope"]["name"] if scale else "unmeasured"
     lake_scope = artifacts["silver"]["run_meta"]["scope"] if artifacts["silver"] else "unmeasured"
-    commit = format_git_provenance(scale["run_meta"] if scale else {})
+    # Table 1 COMPOSITES several artifacts, each produced by its own run. Citing one
+    # commit for the whole table was false provenance: the footer named the commit of
+    # the remote count while the build rows came from later ones. Every contributing
+    # artifact now states its own commit, so a reader can tell which rows are from
+    # which run — and see when one of them is older than the rest.
+    provenance_sources = (
+        ("remote count", scale),
+        ("silver build", artifacts["silver"]),
+        ("gold marts", artifacts["marts"]),
+        ("on-disk sizes", artifacts["lake"]),
+    )
+    per_row_provenance = "; ".join(
+        f"{label} `{format_git_provenance(artifact['run_meta'])}`"
+        for label, artifact in provenance_sources
+        if artifact and artifact.get("run_meta")
+    )
     # TWO scopes are named on purpose. The remote count and the built lake were run at
     # different scopes, and collapsing them into one label would misattribute the row
     # count of one to the disk footprint of the other.
@@ -736,7 +751,9 @@ def render_readme_block(artifacts: dict[str, Any]) -> str:
         f"(`make count SCOPE={count_scope}`, footer reads only, nothing downloaded). "
         f"The bronze/silver/gold rows are the lake actually built, at "
         f"**SCOPE={lake_scope}**. Reproduce: `make count SCOPE={count_scope} && "
-        f"make all SCOPE={lake_scope}`. Commit `{commit}`. MacBook Pro, Apple Silicon, "
+        f"make all SCOPE={lake_scope}`. This table composites separate runs, so each "
+        f"contributing artifact carries its own commit: {per_row_provenance}. "
+        "MacBook Pro, Apple Silicon, "
         "10 cores (4 performance + 6 efficiency), 32 GB, host-native — not Docker "
         "(see [ADR-0007](docs/adr/0007-benchmarks-run-on-host-not-in-docker.md)).</sub>"
     )
