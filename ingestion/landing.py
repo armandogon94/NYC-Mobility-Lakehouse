@@ -12,9 +12,10 @@ published with :func:`os.replace`. No reader ever observes a torn Parquet file,
 and a Ctrl-C leaves no partial file for the next run to trip over.
 
 **Rate shaping.** ``http_sleep_s`` between files and ``max_files_per_run`` as a
-hard cap. These exist because the upstream WAF measurably bans a client after
-roughly 50–60 rapid requests (ADR-0003), so a 159-file backfill is a sequence of
-bounded sessions by design, not by accident.
+hard cap. These exist because spec research observed an upstream WAF penalty
+after roughly 50–60 rapid requests; that approximate threshold was not measured
+by a recorded run in this repository (ADR-0003). A 159-file backfill is therefore
+a sequence of bounded sessions by design, not by accident.
 """
 
 from __future__ import annotations

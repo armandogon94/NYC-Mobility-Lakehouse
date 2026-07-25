@@ -1,5 +1,127 @@
 {
-  "lake_path": "/Users/armandogonzalez/Downloads/Claude/Deep Research Claude Code/26-nyc-mobility-lakehouse/data/lake",
+  "catalogue_relations": [
+    {
+      "relation": "dim_date",
+      "rows": 30,
+      "schema": "gold"
+    },
+    {
+      "relation": "dim_zone",
+      "rows": 265,
+      "schema": "gold"
+    },
+    {
+      "relation": "fct_data_quality",
+      "rows": 117,
+      "schema": "gold"
+    },
+    {
+      "relation": "fct_trip",
+      "rows": 24171426,
+      "schema": "gold"
+    },
+    {
+      "relation": "mart_congestion_pricing_impact",
+      "rows": 41,
+      "schema": "gold"
+    },
+    {
+      "relation": "mart_driver_economics",
+      "rows": 6,
+      "schema": "gold"
+    },
+    {
+      "relation": "mart_od_matrix",
+      "rows": 389214,
+      "schema": "gold"
+    },
+    {
+      "relation": "mart_service_mix",
+      "rows": 3,
+      "schema": "gold"
+    },
+    {
+      "relation": "mart_zone_hour_demand",
+      "rows": 87313,
+      "schema": "gold"
+    },
+    {
+      "relation": "quarantine_trip",
+      "rows": 68933,
+      "schema": "gold"
+    },
+    {
+      "relation": "taxi_zones",
+      "rows": 265,
+      "schema": "gold"
+    },
+    {
+      "relation": "bench_silver_native",
+      "rows": 24240359,
+      "schema": "main"
+    },
+    {
+      "relation": "dim_date",
+      "rows": 30,
+      "schema": "main_gold"
+    },
+    {
+      "relation": "dim_zone",
+      "rows": 265,
+      "schema": "main_gold"
+    },
+    {
+      "relation": "fct_trip",
+      "rows": 24171426,
+      "schema": "main_gold"
+    },
+    {
+      "relation": "fct_trip__dbt_backup",
+      "rows": 24171426,
+      "schema": "main_gold"
+    },
+    {
+      "relation": "mart_congestion_pricing_impact",
+      "rows": 41,
+      "schema": "main_gold"
+    },
+    {
+      "relation": "mart_driver_economics",
+      "rows": 6,
+      "schema": "main_gold"
+    },
+    {
+      "relation": "mart_od_matrix",
+      "rows": 389214,
+      "schema": "main_gold"
+    },
+    {
+      "relation": "mart_service_mix",
+      "rows": 3,
+      "schema": "main_gold"
+    },
+    {
+      "relation": "mart_zone_hour_demand",
+      "rows": 87313,
+      "schema": "main_gold"
+    },
+    {
+      "relation": "taxi_zones",
+      "rows": 265,
+      "schema": "main_gold"
+    },
+    {
+      "relation": "_ingest_manifest",
+      "rows": 3,
+      "schema": "meta"
+    },
+    {
+      "relation": "_run_log",
+      "rows": 0,
+      "schema": "meta"
+    }
+  ],
+  "lake_path": "data/lake",
   "layers": {
     "bronze": {
       "bytes": 569934669,
@@ -7,8 +129,8 @@
       "partitions": 3
     },
     "catalogue": {
-      "bytes": 5242105856,
-      "gb": 4.8821,
+      "bytes": 5245775872,
+      "gb": 4.8855,
       "partitions": 0
     },
     "gold": {
@@ -24,15 +146,15 @@
   },
   "run_meta": {
     "cpu_count": 10,
-    "generated_at": "2026-07-25T06:54:44+00:00",
-    "git_sha": "fd8cd8f",
+    "generated_at": "2026-07-25T18:38:58+00:00",
+    "git_sha": "8694681",
     "in_container": false,
     "platform": "Darwin arm64",
     "python": "3.12.13",
-    "run_id": "20260725T065444Z-77551480",
+    "run_id": "20260725T183858Z-2a200457",
     "scope": "n/a",
     "stage": "lake_size"
   },
-  "total_bytes": 6725132095,
-  "total_gb": 6.2633
+  "total_bytes": 6728802111,
+  "total_gb": 6.2667
 }

@@ -23,11 +23,10 @@
 --     count(fct_trip) + count(quarantine_trip) == count(silver)
 -- true by construction.
 --
--- MEASURED, and the reason unique_key is one scalar column rather than the obvious
--- ['service','year','month'] list: with a COMPOSITE unique_key, dbt-duckdb emits
+-- The reason unique_key is one scalar column rather than the obvious
+-- ['service','year','month'] list: with a composite unique_key, dbt-duckdb emits
 --     DELETE FROM fct_trip WHERE (service, year, month) IN (SELECT ... FROM batch)
--- and DuckDB 1.5.5 evaluates that row-wise tuple IN against a 24M-row batch. The
--- incremental step ran for over 15 minutes without completing at SCOPE=smoke.
+-- and DuckDB evaluates that row-wise tuple against every incoming row.
 -- Pre-computing a single VARCHAR partition_key turns the same delete into a
 -- single-column mark join. Same semantics, same grain, same invariant.
 

@@ -177,3 +177,6 @@ Thumbs.db
 # ─────────────────────────────────────────────────────────────────────────────
 node_modules/
 npm-debug.log*
+
+# Codex context — deliberately NOT committed (AI-agent tell)
+AGENTS.md

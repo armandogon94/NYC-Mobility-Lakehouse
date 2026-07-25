@@ -9,9 +9,10 @@
 #   dev     calendar 2025 x 3 services (36 files). The cross-check row.
 #   full    2022-01..2026-05 x 3 services (159 files). Multi-session backfill.
 #
-# Remote reads are rate-shaped on purpose: the upstream CloudFront WAF bans a
-# client after roughly 50-60 rapid requests (ADR-0003). Threads are the
-# rate-limit dial, not the CPU dial.
+# Remote reads are rate-shaped on purpose. Spec research observed a CloudFront
+# penalty after roughly 50-60 rapid requests; that threshold was not measured by
+# a recorded run in this repository (ADR-0003). Threads are the rate-limit dial,
+# not the CPU dial.
 # ─────────────────────────────────────────────────────────────────────────────
 SHELL := /usr/bin/env bash
 .SHELLFLAGS := -eu -o pipefail -c
@@ -28,7 +29,8 @@ DAGSTER_PORT     ?= 3261
 DUCKDB_UI_PORT   ?= 9260
 DBT_DOCS_PORT    ?= 9261
 
-# Free-disk floor for the full backfill, in GB. `full` peaks near 45 GB.
+# Conservative free-disk safety floor for the full backfill. The full run has not
+# been executed, so this is a policy setting rather than a measured peak.
 FULL_DISK_FLOOR_GB ?= 60
 
 SCOPE_FLAGS := --scope $(SCOPE)
@@ -79,7 +81,7 @@ dq: ## Stage 03 — evaluate 14 rules -> gold.fct_data_quality + quarantine
 marts: ## Stage 04 — dbt build (staging -> intermediate -> marts). Runs `dbt deps` if needed.
 	$(PY) 04_build_marts.py $(SCOPE_FLAGS)
 
-bench: ## Stage 05 — 4 backends x 8 queries, 2 warmups + 7 repeats
+bench: ## Stage 05 — published sweep: 3 backends x 10 queries; remote not run
 	$(PY) 05_benchmark.py $(SCOPE_FLAGS)
 
 ablations: ## Stage 05 — the six ablations with mechanical verdicts

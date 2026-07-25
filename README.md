@@ -61,7 +61,7 @@ are published below.**
 
 - **292,903,661 real NYC trip records** counted across 36 remote Parquet files in 211.5 s at a peak RSS of 0.07 GB, against a stated 24.0 GB ceiling — footer reads only, nothing downloaded.
 - **29 of 48,722,602 yellow 2025 rows (0.000060%) carry a pickup timestamp outside 2025** — including 2007-12 (1), 2008-12 (1), 2009-01 (6), 2024-12 (21). The city's own 2025 files contain trips dated 2007 and 2008.
-- **The TLC feed does not internally reconcile:** `fare_components_reconcile` fails on 37.2955% of 4,372,350 checked rows. Verified against bronze before publishing — the residual distribution is identical pre- and post-conform, so this is a property of the source and not of the pipeline.
+- **37.2955% of 4,372,350 checked rows fail `fare_components_reconcile`** (green, yellow), a rule this project defines in `cfg/dq_rules.yaml`. TLC publishes no reconciliation contract, so this measures disagreement with a rule stated here, not a defect the publisher acknowledges.
 - **Something that did not work:** `a1_partition_pruning` / hive service=/year=/month= changed nothing measurable — Δ -5.3 ms, 95% CI [-12.0, +2.3], verdict **NULL**. The interval contains zero, so the harness assigned the word, not the author.
 
 ## Results
@@ -77,10 +77,12 @@ are published below.**
 | remote source | 36 | 292,903,661 | 6.34 | 211.5 | 0.07 | 1.39 M rows/s |
 | bronze | 3 | 24,240,359 | 0.53 | — | — | — |
 | silver | 3 | 24,240,359 | 0.85 | 0.4 | 0.13 | 65.87 M rows/s |
-| gold (fct_trip + 5 marts) | 8 | 24,171,426 | 4.88 | 39.2 | 0.06 | 0.62 M rows/s |
-| **TOTAL** | | | **6.26** | **254.2** | **2.24** | |
+| gold (DuckDB catalog file) | 8 | 24,171,426 | 4.89 | 39.2 | 0.06 | 0.62 M rows/s |
+| **TOTAL** | | | **6.27** | **254.2** | **2.24** | |
 
 <sub>The `remote source` row was measured at **SCOPE=dev** (`make count SCOPE=dev`, footer reads only, nothing downloaded). The bronze/silver/gold rows are the lake actually built, at **SCOPE=smoke**. Reproduce: `make count SCOPE=dev && make all SCOPE=smoke`. Commit `f7f0cd2`. MacBook Pro, Apple Silicon, 10 cores (4 performance + 6 efficiency), 32 GB, host-native — not Docker (see [ADR-0007](docs/adr/0007-benchmarks-run-on-host-not-in-docker.md)).</sub>
+
+<sub>Storage note: the `gold (DuckDB catalog file)` figure is the size of the whole `nyc.duckdb` file. That catalogue also holds a benchmark-native copy of silver and dbt backup relations, so the figure is an **upper bound** on the gold marts rather than their size. `reports/lake_size.json` records relation row counts as supporting evidence; DuckDB does not expose a per-relation byte breakdown here.</sub>
 
 ### Table 2 — Query latency by storage backend
 
@@ -251,9 +253,11 @@ invents that value, and this is the read-side half of the same discipline.
 ## Who this is for
 
 **A data-platform engineer evaluating lakehouse tradeoffs.** Tables 2 and 3 are the
-artifact: four storage layouts, ten queries, seven repeats after two warmups,
-bytes-actually-read from DuckDB's profiler rather than from `os.path.getsize`, and a
-bootstrap 95 % CI on every delta. The verdict column is computed, not chosen.
+artifact: three published storage backends, ten queries, seven repeats after two
+warmups, bytes-actually-read from DuckDB's profiler rather than from
+`os.path.getsize`, and a bootstrap 95 % CI on every delta. `remote_httpfs` is
+supported by the harness but was not run in the published sweep. The verdict column
+is computed, not chosen.
 
 **A NYC mobility analyst who needs the marts.** Five gold marts answer the three
 questions above directly, `dim_zone` resolves all 265 TLC zones, and every published
@@ -341,7 +345,8 @@ high-volume for-hire vehicles — published by a New York City government agency
 from a CloudFront asset host.
 
 **Licence.** MIT covers the **code only**. The dataset carries the city's own terms;
-see the `NOTE ON DATA` section of [`LICENSE`](LICENSE) and
+see [`DATA_NOTICE.md`](DATA_NOTICE.md), the `NOTE ON DATA` section of
+[`LICENSE`](LICENSE), and
 [ADR-0002](docs/adr/0002-data-provenance-and-redistribution.md).
 
 **The three drift axes**, all verified against the live Parquet footers on 2026-07-25
@@ -353,12 +358,13 @@ and all handled by name rather than normalised away:
 | 2 | **Case drift** | yellow/green publish `Airport_fee`; fhvhv publishes `airport_fee`. Lower-casing this away silently zeroes the yellow airport fee |
 | 3 | **Naming *and* semantics** | `tpep_*` / `lpep_*` / bare timestamps; `trip_distance` vs `trip_miles`; and fhvhv publishes **no `total_amount` at all**, so silver derives it — which is why DQ rule 5 excludes fhvhv, where the rule would be tautological |
 
-**Only 3,000 rows are committed** (1,000 per service, ~1.5 MB) plus the 265-row zone
-dimension at 12,331 bytes, sha256-asserted. `data/lake/` is entirely gitignored: a
-45 GB repository is unusable, a committed copy silently disagrees with a feed the city
-restates, and published numbers are pinned to the **etag set** recorded in
-`reports/scale.json` rather than to a date. Full data dictionary in
-[`data/README.md`](data/README.md).
+**Only 3,000 rows are committed** (1,000 per service, 98,459 bytes, about 96 KiB)
+plus the 265-row zone dimension at 12,331 bytes, sha256-asserted. `data/lake/` is
+entirely gitignored: committing the derived lake would create a second source of
+truth that silently disagrees with a feed the city restates. Published numbers are
+pinned to the **etag set** recorded in `reports/scale.json` rather than to a date.
+Full provenance and the data dictionary are in [`DATA_NOTICE.md`](DATA_NOTICE.md)
+and [`data/README.md`](data/README.md).
 
 ## Quickstart
 
@@ -478,11 +484,12 @@ make marts SCOPE=smoke
 cd dbt && uv run dbt test --target dev
 ```
 
-### `05_benchmark.py` — four backends, ten queries, mechanical verdicts
+### `05_benchmark.py` — three published backends, ten queries, mechanical verdicts
 
 Detects `/.dockerenv`, prints a loud banner, and tags container trials so they can
 never be aggregated into a published summary
 ([ADR-0007](docs/adr/0007-benchmarks-run-on-host-not-in-docker.md)).
+`remote_httpfs` is implemented but was not run in the published sweep.
 
 #### Output
 `reports/benchmarks/raw/trials_<run_id>.jsonl` (append-only, gitignored, one line per
@@ -534,10 +541,10 @@ flowchart TB
 The invariant node is what stops a builder from quietly deleting inconvenient rows —
 DQ results are a **queryable fact table**, not log output.
 
-Full scorecard: [`reports/DATA-QUALITY.md`](reports/DATA-QUALITY.md). Thresholds were
-frozen in `cfg/dq_rules.yaml` before the first backfill, and **every later change is its
-own commit with a rationale in the message** — one such change exists in the history,
-and its commit shows the measurement that motivated it.
+Full scorecard: [`reports/DATA-QUALITY.md`](reports/DATA-QUALITY.md). One threshold
+was adjusted post hoc: `dropoff_after_pickup` moved from 1.0% to 2.5% in commit
+`0613c2c` after observing the data. The exact observed breakdown is disclosed in
+[`data/README.md`](data/README.md) and in the commit message.
 
 ## Benchmark methodology
 
@@ -595,7 +602,7 @@ backfill.
 |---|---|
 | `cfg/scope_{ci,smoke,dev,full}.yaml` | which months and services a run touches, plus its rate-shaping. **Scope is the only dial**: widening the published window is a flag, not a code change |
 | `cfg/sources.yaml` | per-service upstream column names, the three drift axes, dropped columns **with a reason**, and the pinned zone-file sha256 |
-| `cfg/dq_rules.yaml` | the 14 rule ids, severities and thresholds, frozen before the first backfill |
+| `cfg/dq_rules.yaml` | the 14 rule ids, severities and thresholds, including the disclosed post-hoc `dropoff_after_pickup` change in commit `0613c2c` |
 | `cfg/bench.yaml` | queries, backends, repeats, warmups, bootstrap resamples, thread grid |
 | `cfg/schema.py` | the Pydantic models that make all of the above fail loudly |
 
@@ -675,8 +682,9 @@ The five tests that carry the repository:
 4. **Benchmarks are host-native and single-machine.** Docker numbers are deliberately
    excluded ([ADR-0007](docs/adr/0007-benchmarks-run-on-host-not-in-docker.md)). Nothing
    here is a distributed-systems claim.
-5. **DQ thresholds are judgement calls.** Frozen before the first backfill, and every
-   change is a separate commit with a rationale — but they remain choices, not facts.
+5. **DQ thresholds are judgement calls.** `dropoff_after_pickup` was adjusted post
+   hoc from 1.0% to 2.5% after observing the data (commit `0613c2c`); the thresholds
+   remain choices, not facts.
 6. **The upstream feed is restated occasionally.** Published numbers are pinned to the
    etag set in `reports/scale.json`, not to a date; a later re-run may legitimately
    differ, and the manifest will re-land the changed partition.

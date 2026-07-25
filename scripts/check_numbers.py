@@ -60,6 +60,7 @@ GROUPED = re.compile(r"\d{1,3}(?:,\d{3})+")
 #: Each is justified so this list cannot quietly become an escape hatch.
 ALLOWED_LITERALS: dict[str, str] = {
     "12,331": "byte length of taxi_zone_lookup.csv, pinned in cfg/sources.yaml and sha256-asserted",
+    "98,459": "sum of the three committed file byte counts in data/sample/MANIFEST.json",
     "1,022,574": "byte length of taxi_zones.zip, pinned upstream asset size",
     "1,000,000,000": "the 1e9 threshold the headline is compared against, not a measurement",
     "1,000": "rows per service in the committed sample, set by scripts/make_sample.py --rows",

@@ -50,6 +50,6 @@ checkable statement instead of a promise.
 make dq SCOPE=smoke
 ```
 
-Rule ids and thresholds were frozen in `cfg/dq_rules.yaml` before the first backfill.
-Any later threshold change is its own commit with a rationale in the message — the
-failure mode being defended against is loosening thresholds until the data looks clean.
+One threshold was adjusted post hoc: `dropoff_after_pickup` moved from 1.0% to 2.5%
+in commit `0613c2c` after observing the data. `data/README.md` and the commit
+message record the exact observed breakdown and rationale.

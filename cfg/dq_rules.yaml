@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# dq_rules.yaml — 14 rules, frozen BEFORE the first backfill.
+# dq_rules.yaml — 14 rules. One post-hoc threshold change is disclosed below.
 #
 # The predicate SQL lives in dq/rules.py (pure, unit-tested against a
 # hand-labelled fixture). This file carries only what a human tunes:

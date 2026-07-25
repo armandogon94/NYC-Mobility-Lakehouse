@@ -17,14 +17,62 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import duckdb
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from ingestion.config import get_settings
 from lakehouse.layout import existing_partitions, layer_bytes
 from lakehouse.runmeta import run_meta, write_json
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
 LAYERS = ("bronze", "silver", "gold")
 GB = 1024**3
+
+
+def repository_relative_path(path: Path) -> Path:
+    """Return ``path`` relative to the repository root.
+
+    The report is committed, so recording a developer-specific absolute path would
+    leak local machine state into a public artifact.
+    """
+    return path.resolve().relative_to(REPO_ROOT)
+
+
+def catalogue_relation_rows(db_path: Path) -> list[dict[str, object]]:
+    """Read exact per-table row counts from an existing DuckDB catalogue.
+
+    ``count(*)`` is metadata-backed for these DuckDB tables and does not create a
+    per-relation byte estimate. The rows support interpretation of the catalogue
+    file size without pretending DuckDB exposes a byte breakdown by relation.
+    """
+    if not db_path.exists():
+        return []
+
+    con = duckdb.connect(str(db_path), read_only=True)
+    try:
+        relations = con.execute(
+            """
+            SELECT schema_name, table_name
+            FROM duckdb_tables()
+            ORDER BY schema_name, table_name
+            """
+        ).fetchall()
+        return [
+            {
+                "schema": str(schema),
+                "relation": str(relation),
+                "rows": int(
+                    con.execute(
+                        "SELECT count(*) FROM query_table(?)",
+                        [f"{schema}.{relation}"],
+                    ).fetchone()[0]
+                ),
+            }
+            for schema, relation in relations
+        ]
+    finally:
+        con.close()
 
 
 def main() -> int:
@@ -37,7 +85,10 @@ def main() -> int:
     """
     settings = get_settings()
     root = settings.lake_path
-    payload: dict[str, object] = {"run_meta": run_meta("n/a", "lake_size"), "lake_path": str(root)}
+    payload: dict[str, object] = {
+        "run_meta": run_meta("n/a", "lake_size"),
+        "lake_path": str(repository_relative_path(root)),
+    }
     layers: dict[str, dict[str, object]] = {}
 
     print(f"{'layer':<10} {'partitions':>11} {'bytes':>16} {'GB':>9}")
@@ -56,6 +107,7 @@ def main() -> int:
     print(f"{'TOTAL':<10} {'':>11} {total:>16,} {total / GB:>9.3f}")
 
     payload["layers"] = layers
+    payload["catalogue_relations"] = catalogue_relation_rows(settings.db_path)
     payload["total_bytes"] = total
     payload["total_gb"] = round(total / GB, 4)
     write_json(settings.reports_dir / "lake_size.json", payload)

@@ -14,12 +14,17 @@ The specification requires both:
 
 Those cannot both hold literally: the naive root has 18 entries.
 
-**Resolution.** The budget is **10 visible non-pipeline files**, and the **7
+**Resolution.** The budget is **11 visible non-pipeline files**, and the **7
 numbered pipeline stages are exempt** because they *are* the documented
-architecture surface. The ten are:
+architecture surface. The eleven are:
 
-`README.md`, `LICENSE`, `Makefile`, `pyproject.toml`, `uv.lock`, `CHANGELOG.md`,
-`Dockerfile`, `docker-compose.yml`, `docker-compose.override.yml`, `entrypoint.sh`.
+`README.md`, `LICENSE`, `DATA_NOTICE.md`, `Makefile`, `pyproject.toml`, `uv.lock`,
+`CHANGELOG.md`, `Dockerfile`, `docker-compose.yml`, `docker-compose.override.yml`,
+`entrypoint.sh`.
+
+`DATA_NOTICE.md` is the deliberate exception added during publication review: it
+keeps the code licence separate from the exact data provenance, terms basis,
+committed partitions, checksums, and modifications.
 
 **`requirements.txt` is dropped.** `uv.lock` is the lock; an unpinned generated
 export at the root is dead weight that will silently go stale. If a `pip`-only

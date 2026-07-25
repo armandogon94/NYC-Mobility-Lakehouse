@@ -34,7 +34,7 @@ is there no LLM here".
    the published result.
 3. **Restraint is the more senior signal.** Declining to add a component that does
    not serve the thesis is the same judgement as declining to round 968 million up
-   to a billion.
+   to larger scopes.
 
 ## Consequences
 

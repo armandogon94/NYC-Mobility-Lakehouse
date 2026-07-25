@@ -2,8 +2,9 @@
 """HEAD every URL in a scope: availability, byte length, and etag drift.
 
 Run this **once** before a backfill, never in a loop. At ``--scope full`` it
-issues 159 HEAD requests, which is already near the measured CloudFront WAF
-threshold of roughly 50–60 rapid requests — hence the mandatory ``--sleep``.
+issues 159 HEAD requests. Spec research observed a CloudFront WAF penalty after
+roughly 50–60 rapid requests; that approximate threshold was not measured by a
+recorded run in this repository — hence the mandatory ``--sleep``.
 
 Usage
 -----

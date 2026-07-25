@@ -187,13 +187,14 @@ def table1(
         wall = float(marts["wall_seconds"])
         rows = int(marts["mart_rows"]["fct_trip"])
         lines.append(
-            f"| gold (fct_trip + 5 marts) | {len(marts['mart_rows'])} | {num(rows)} | "
+            f"| gold (DuckDB catalog file) | {len(marts['mart_rows'])} | {num(rows)} | "
             f"{gb(layers.get('catalogue', {}).get('bytes'))} | {wall:.1f} | "
             f"{float(marts['peak_rss_gb']):.2f} | {rate(rows, wall)} |"
         )
     else:
         lines.append(
-            f"| gold | {MISSING} | {MISSING} | {MISSING} | {MISSING} | {MISSING} | {MISSING} |"
+            f"| gold (DuckDB catalog file) | {MISSING} | {MISSING} | {MISSING} | {MISSING} | "
+            f"{MISSING} | {MISSING} |"
         )
 
     peaks = [
@@ -434,12 +435,15 @@ def key_findings(
     if dq:
         worst = dq["scorecard"][0] if dq["scorecard"] else None
         if worst:
+            # Every DQ rule in cfg/dq_rules.yaml is defined by THIS project. None is
+            # taken from a TLC data dictionary, so a failure is a disagreement with a
+            # rule stated here — not evidence that "the feed is wrong".
             bullets.append(
-                f"- **The TLC feed does not internally reconcile:** "
-                f"`{worst['rule_id']}` fails on {pct(worst['fail_rate'])} of "
-                f"{fmt_int(worst['rows_checked'])} checked rows. Verified against bronze before "
-                "publishing — the residual distribution is identical pre- and post-conform, so "
-                "this is a property of the source and not of the pipeline."
+                f"- **{pct(worst['fail_rate'])} of {fmt_int(worst['rows_checked'])} checked "
+                f"rows fail `{worst['rule_id']}`** ({worst['services']}), a rule this project "
+                "defines in `cfg/dq_rules.yaml`. TLC publishes no reconciliation contract, so "
+                "this measures disagreement with a rule stated here, not a defect the publisher "
+                "acknowledges."
             )
     if bench and bench.get("ablations"):
         nulls = [r for r in bench["ablations"] if r.get("verdict") == "NULL"]
@@ -491,6 +495,13 @@ def render_readme_block(artifacts: dict[str, Any]) -> str:
         "10 cores (4 performance + 6 efficiency), 32 GB, host-native — not Docker "
         "(see [ADR-0007](docs/adr/0007-benchmarks-run-on-host-not-in-docker.md)).</sub>"
     )
+    catalogue_note = (
+        "<sub>Storage note: the `gold (DuckDB catalog file)` figure is the size of the whole "
+        "`nyc.duckdb` file. That catalogue also holds a benchmark-native copy of silver and dbt "
+        "backup relations, so the figure is an **upper bound** on the gold marts rather than their "
+        "size. `reports/lake_size.json` records relation row counts as supporting evidence; DuckDB "
+        "does not expose a per-relation byte breakdown here.</sub>"
+    )
     return "\n\n".join(
         [
             "## Key findings",
@@ -501,7 +512,7 @@ def render_readme_block(artifacts: dict[str, Any]) -> str:
             "### Table 1 — Lakehouse scale and build",
             "",
             table1(scale, artifacts["lake"], artifacts["silver"], artifacts["marts"], dq),
-            footer,
+            f"{footer}\n\n{catalogue_note}",
             "### Table 2 — Query latency by storage backend",
             "",
             table2(bench),
@@ -702,22 +713,21 @@ def negative_findings(artifacts: dict[str, Any]) -> list[str]:
         "the same column heading."
     )
     entries.append(
-        "**The composite `unique_key` that the dbt documentation suggests is unusable at this "
-        "scale.** `incremental_strategy='delete+insert'` with "
+        "**A row-wise composite dbt key was replaced with one scalar key.** "
+        "`incremental_strategy='delete+insert'` with "
         "`unique_key=['service','year','month']` makes dbt-duckdb emit a row-wise tuple `IN` "
-        "against the incoming batch; the fct_trip step ran for over 15 minutes at 24M rows "
-        "without completing. Replacing it with one pre-computed VARCHAR `partition_key` turns "
-        "the same DELETE into a single-column mark join: **16.6 s**. Same grain, same semantics."
+        "against the incoming batch. Replacing it with one pre-computed VARCHAR `partition_key` "
+        "turns the same DELETE into a single-column mark join. Same grain, same semantics."
     )
-    entries.append(
-        "**The `remote_httpfs` backend is absent from Table 2, deliberately.** A single trial "
-        "requires reading and conforming every row in the scope over the network; at the measured "
-        "remote throughput (48,722,602 rows of one column in 405.5 s) a 7-repeat by 2-mode cell "
-        "would cost hours per query and would put ~17 full passes through a host that measurably "
-        "rate-limits after roughly 50-60 requests (ADR-0003). The remote reference point that IS "
-        "published is the counting throughput in Table 1. Omitting the backend and saying so is "
-        "more useful than filling 20 cells with a single trial each and calling it a p95."
-    )
+    if bench:
+        published_backends = {cell["backend"] for cell in bench["cells"]}
+        published_queries = {cell["query"] for cell in bench["cells"]}
+        entries.append(
+            f"**The published sweep contains {len(published_backends)} backends x "
+            f"{len(published_queries)} queries; `remote_httpfs` is absent.** The harness supports "
+            "that backend, but it was not run in the published sweep. No remote latency result is "
+            "inferred or estimated."
+        )
     entries.append(
         "**The `full` 159-file scope has NOT been executed.** Every published number in this "
         "document comes from the scope named at the top. The `full` scope exists in "

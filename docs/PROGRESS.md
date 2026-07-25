@@ -47,7 +47,7 @@ Commit after each slice and tag the boundary (`slice-0`, `slice-1`, …).
 
 ## Slice 3 — Data-quality fact table + published scorecard *(8–10 h)*
 
-- [ ] `cfg/dq_rules.yaml` — all 14 rules, IDs and thresholds **frozen before the first `full` run**
+- [ ] `cfg/dq_rules.yaml` — all 14 rules; disclose the post-hoc `dropoff_after_pickup` change in `0613c2c`
 - [ ] `dq/rules.py` — 14 pure predicates, zero I/O
 - [ ] `dq/severity.py`, `dq/engine.py` → `gold.fct_data_quality`, `dq/report.py`
 - [ ] `03_data_quality.py` + `reports/DATA-QUALITY.md`
@@ -67,9 +67,9 @@ Commit after each slice and tag the boundary (`slice-0`, `slice-1`, …).
 - [ ] `tests/dbt/test_marts.py` ★ parity vs an independent Polars computation
 - [ ] VERIFY passed
 
-## Slice 5 — Benchmark harness: four backends × eight queries *(8–10 h)*
+## Slice 5 — Benchmark harness: three published backends × ten queries *(8–10 h)*
 
-- [ ] `bench/queries/q1..q8.sql`, `bench/backends.py`, `bench/profile.py`
+- [ ] `bench/queries/q1..q10.sql`, `bench/backends.py`, `bench/profile.py`
 - [ ] `bench/harness.py` — 2 warmups + 7 repeats, cold/warm, wall_ms + bytes_read + peak RSS + rows_out
 - [ ] append-only JSONL into `reports/benchmarks/raw/`; `bench/stats.py` (p50/p95 + bootstrap 95 % CI)
 - [ ] `05_benchmark.py` — detects `/.dockerenv`, warns loudly, tags `environment=container`

@@ -4,9 +4,10 @@
 
 ## Context
 
-The NYC TLC feed is 159 monthly Parquet files, roughly 45 GB, published on a
-CloudFront asset host. The obvious first move is `curl` in a loop and then work
-locally. That is what most bootcamp lakehouse repos do.
+The configured full NYC TLC feed is 159 monthly Parquet files published on a
+CloudFront asset host. Its complete local footprint has not been measured because
+the full run has not been executed. The obvious first move is `curl` in a loop and
+then work locally. That is what most bootcamp lakehouse repos do.
 
 It is the wrong move here, and the reason is measurable rather than aesthetic.
 
@@ -36,7 +37,7 @@ and the disk to hold it, for a number that was never going to be looked at twice
 Good:
 
 - A reviewer can clone this repo and get a real nine-figure row count in under
-  four minutes without 45 GB of disk.
+  four minutes without bulk-downloading the configured full dataset.
 - `reports/scale.json` can be regenerated cheaply, which is what makes the
   headline number a *measurement* rather than a historical artifact.
 - Peak RSS stays under 1 GB for questions that would otherwise need the data
@@ -51,8 +52,8 @@ Bad, and accepted:
 
 ## Alternatives rejected
 
-**Bulk download, then work locally.** Slower to first answer, 45 GB of disk, and
-it trips the WAF harder than range reads do because it is 159 full-file transfers.
+**Bulk download, then work locally.** Slower to first answer, requires storing
+every configured source file, and exposes the client to 159 full-file transfers.
 
 **Download a sample and extrapolate.** Would make the headline number an estimate.
 The entire point of this repository is that published numbers are measured.

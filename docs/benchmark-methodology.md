@@ -91,15 +91,9 @@ available:
 
 ## Why `remote_httpfs` is absent from Table 2
 
-A single trial of the remote backend requires reading and conforming every row in the
-scope over the network. At the measured remote throughput — 48,722,602 rows of a
-single column in 405.5 s — a 7-repeat by 2-mode cell is hours per query, and it would
-put roughly 17 full passes through a host that measurably rate-limits after 50–60
-requests (ADR-0003).
-
-Filling those 20 cells with one trial each and labelling the result a p95 would have
-been dishonest. Omitting the backend, saying so, and pointing at the remote counting
-throughput that **is** published in Table 1 is the accurate option.
+`remote_httpfs` was not run in the published sweep. The harness supports it, but
+`reports/benchmarks/summary.json` contains no remote cells, so Table 2 publishes
+three backends across ten queries and makes no remote latency claim.
 
 ## Ablations
 

@@ -1,11 +1,15 @@
-"""The four storage backends compared in Table 2.
+"""The four storage backends supported by the benchmark harness.
 
 Each backend is a way of *addressing the same rows*. Nothing is re-derived between
 them: ``local_parquet_flat`` and ``duckdb_native`` are materialised from the same
 hive lake, so a difference in the table is a difference in storage layout and not
 a difference in data.
 
-The four:
+The committed Table 2 contains only backends present in
+``reports/benchmarks/summary.json``. ``remote_httpfs`` is supported here but was
+not run in the published sweep.
+
+The supported backends:
 
 ``remote_httpfs``
     ``read_parquet`` over CloudFront, ``threads=1``. The baseline the speedup

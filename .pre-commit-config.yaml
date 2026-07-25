@@ -9,7 +9,7 @@ repos:
     rev: v5.0.0
     hooks:
       - id: check-added-large-files
-        args: [--maxkb=2048] # data/sample/ is ~1.5 MB; the lake must never be committed
+        args: [--maxkb=2048] # data/sample/ is 98,459 bytes; the lake must never be committed
       - id: check-merge-conflict
       - id: check-yaml
         exclude: ^dbt/(profiles|packages)\.yml$

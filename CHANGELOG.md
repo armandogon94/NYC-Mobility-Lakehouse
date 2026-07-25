@@ -42,7 +42,7 @@ flag away. Slice 9 (natural-language to SQL) is deliberately not started — see
 - 14 pure predicates, one scan per partition, into `gold.fct_data_quality`.
 - `dbt/macros/dq_error_predicate.sql` is generated from `dq/rules.py`.
 - **Measured:** 68,933 rows quarantined (0.2844 %); `fare_components_reconcile` fails on
-  37.2955 % of checked rows — verified against bronze before publishing.
+  37.2955 % of checked rows under this project's additive reconciliation rule.
 - **Measured:** of 48,722,602 yellow 2025 rows, 29 (0.000060 %) carry a pickup timestamp
   outside 2025: 2007-12 ×1, 2008-12 ×1, 2009-01 ×6, 2024-12 ×21.
 - **Changed:** `dropoff_after_pickup` threshold 1.0 % → 2.5 %, in its own commit, against
@@ -52,8 +52,7 @@ flag away. Slice 9 (natural-language to SQL) is deliberately not started — see
 - Five marts, two dimensions, `fct_trip` incremental on a scalar partition key.
 - **Measured:** accounting invariant holds — 24,171,426 + 68,933 == 24,240,359.
 - **Fixed:** a composite `unique_key` made dbt-duckdb emit a row-wise tuple `IN`; the
-  incremental step ran >15 minutes without completing. A scalar `partition_key` reduces
-  it to 16.6 s.
+  scalar `partition_key` replaces that row-wise comparison with a single-column mark join.
 - **Fixed:** dbt's default schema naming put the marts in `main_gold` while the DDL and
   the DQ engine used `gold`.
 

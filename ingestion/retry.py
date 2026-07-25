@@ -1,10 +1,10 @@
 """Error classification and bounded backoff for the upstream host.
 
-Gotcha G1, measured twice during spec research: after roughly 50–60 rapid
-range/HEAD requests, **every** request to ``d37ci6vzurychx.cloudfront.net``
-returns ``HTTP/2 403`` with a 919-byte CloudFront ``Request blocked.`` body —
-including files that succeeded seconds earlier. Recovery takes minutes and the
-second penalty lasts longer than the first.
+Gotcha G1, observed during spec research but not measured by a recorded run in
+this repository: after roughly 50–60 rapid range/HEAD requests, **every** request
+to ``d37ci6vzurychx.cloudfront.net`` returned ``HTTP/2 403`` with a 919-byte
+CloudFront ``Request blocked.`` body — including files that succeeded seconds
+earlier.
 
 The consequence for design is that a 403 from this host is **not** an
 authorization failure and must never be treated as fatal. It is a rate-limit

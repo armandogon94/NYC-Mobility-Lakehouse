@@ -16,7 +16,7 @@ what was actually executed, and the scope is named on every table.
 
 - **292,903,661 real NYC trip records** counted across 36 remote Parquet files in 211.5 s at a peak RSS of 0.07 GB, against a stated 24.0 GB ceiling — footer reads only, nothing downloaded.
 - **29 of 48,722,602 yellow 2025 rows (0.000060%) carry a pickup timestamp outside 2025** — including 2007-12 (1), 2008-12 (1), 2009-01 (6), 2024-12 (21). The city's own 2025 files contain trips dated 2007 and 2008.
-- **The TLC feed does not internally reconcile:** `fare_components_reconcile` fails on 37.2955% of 4,372,350 checked rows. Verified against bronze before publishing — the residual distribution is identical pre- and post-conform, so this is a property of the source and not of the pipeline.
+- **37.2955% of 4,372,350 checked rows fail `fare_components_reconcile`** (green, yellow), a rule this project defines in `cfg/dq_rules.yaml`. TLC publishes no reconciliation contract, so this measures disagreement with a rule stated here, not a defect the publisher acknowledges.
 - **Something that did not work:** `a1_partition_pruning` / hive service=/year=/month= changed nothing measurable — Δ -5.3 ms, 95% CI [-12.0, +2.3], verdict **NULL**. The interval contains zero, so the harness assigned the word, not the author.
 
 ## Results
@@ -32,10 +32,12 @@ what was actually executed, and the scope is named on every table.
 | remote source | 36 | 292,903,661 | 6.34 | 211.5 | 0.07 | 1.39 M rows/s |
 | bronze | 3 | 24,240,359 | 0.53 | — | — | — |
 | silver | 3 | 24,240,359 | 0.85 | 0.4 | 0.13 | 65.87 M rows/s |
-| gold (fct_trip + 5 marts) | 8 | 24,171,426 | 4.88 | 39.2 | 0.06 | 0.62 M rows/s |
-| **TOTAL** | | | **6.26** | **254.2** | **2.24** | |
+| gold (DuckDB catalog file) | 8 | 24,171,426 | 4.89 | 39.2 | 0.06 | 0.62 M rows/s |
+| **TOTAL** | | | **6.27** | **254.2** | **2.24** | |
 
 <sub>The `remote source` row was measured at **SCOPE=dev** (`make count SCOPE=dev`, footer reads only, nothing downloaded). The bronze/silver/gold rows are the lake actually built, at **SCOPE=smoke**. Reproduce: `make count SCOPE=dev && make all SCOPE=smoke`. Commit `f7f0cd2`. MacBook Pro, Apple Silicon, 10 cores (4 performance + 6 efficiency), 32 GB, host-native — not Docker (see [ADR-0007](docs/adr/0007-benchmarks-run-on-host-not-in-docker.md)).</sub>
+
+<sub>Storage note: the `gold (DuckDB catalog file)` figure is the size of the whole `nyc.duckdb` file. That catalogue also holds a benchmark-native copy of silver and dbt backup relations, so the figure is an **upper bound** on the gold marts rather than their size. `reports/lake_size.json` records relation row counts as supporting evidence; DuckDB does not expose a per-relation byte breakdown here.</sub>
 
 ### Table 2 — Query latency by storage backend
 
@@ -202,6 +204,6 @@ what was actually executed, and the scope is named on every table.
 4. **a4_sort_within_partition / sorted on pu_location_id — NULL.** Median 102.6 ms against a control, Δ 11.8 ms with a 95% CI of [-27.3, +26.7] ms. The interval contains zero, so the verdict is NULL. Hypothesis stated before measuring: *NULL. min/max statistics on a 265-value integer column already prune effectively, so clustering adds little; and the needle predicate is on total_amount, not on the sort key.*
 5. **a3_row_group_size / row_group_size=10,000,000 — REGRESSION.** Δ 226.3 ms, 95% CI [+172.0, +648.9] ms. The variant is measurably *worse*. Hypothesis before measuring: *smaller row groups WIN on the needle query, because min/max statistics are per row group and finer groups skip more. Expected to be irrelevant for the other seven queries, which is why only Q8 is measured here.*
 6. **DuckDB 1.5.5's profiler does not report scan bytes for the Parquet reader.** The `Bytes read` column exists precisely to prove that partition pruning and projection pushdown fired, and for `duckdb_native` it does: 147.2 MB on Q3 against 6.0 MB on Q8. For the two Parquet backends the same detailed profile reports a near-zero figure. That is a gap in the instrumentation, not a measurement of pruning, and it means the cross-backend bytes comparison this benchmark was designed around is **not available** at this DuckDB version. The numbers are published as measured with that caveat, rather than substituting `os.path.getsize` — which is a different quantity and would have worn the same column heading.
-7. **The composite `unique_key` that the dbt documentation suggests is unusable at this scale.** `incremental_strategy='delete+insert'` with `unique_key=['service','year','month']` makes dbt-duckdb emit a row-wise tuple `IN` against the incoming batch; the fct_trip step ran for over 15 minutes at 24M rows without completing. Replacing it with one pre-computed VARCHAR `partition_key` turns the same DELETE into a single-column mark join: **16.6 s**. Same grain, same semantics.
-8. **The `remote_httpfs` backend is absent from Table 2, deliberately.** A single trial requires reading and conforming every row in the scope over the network; at the measured remote throughput (48,722,602 rows of one column in 405.5 s) a 7-repeat by 2-mode cell would cost hours per query and would put ~17 full passes through a host that measurably rate-limits after roughly 50-60 requests (ADR-0003). The remote reference point that IS published is the counting throughput in Table 1. Omitting the backend and saying so is more useful than filling 20 cells with a single trial each and calling it a p95.
+7. **A row-wise composite dbt key was replaced with one scalar key.** `incremental_strategy='delete+insert'` with `unique_key=['service','year','month']` makes dbt-duckdb emit a row-wise tuple `IN` against the incoming batch. Replacing it with one pre-computed VARCHAR `partition_key` turns the same DELETE into a single-column mark join. Same grain, same semantics.
+8. **The published sweep contains 3 backends x 10 queries; `remote_httpfs` is absent.** The harness supports that backend, but it was not run in the published sweep. No remote latency result is inferred or estimated.
 9. **The `full` 159-file scope has NOT been executed.** Every published number in this document comes from the scope named at the top. The `full` scope exists in `cfg/scope_full.yaml` and is a flag away, but publishing its numbers before running it would be exactly the failure this repository is built to avoid.

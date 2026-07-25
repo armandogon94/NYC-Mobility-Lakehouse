@@ -37,34 +37,32 @@ Dataset used by this project
   Landing    https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page
   Files      https://d37ci6vzurychx.cloudfront.net/trip-data/
              https://d37ci6vzurychx.cloudfront.net/misc/taxi_zone_lookup.csv
-  Terms      Published by NYC TLC as open public data. Access is ungated: no
-             account, no data-use agreement, and no API key are required, and
-             NYC TLC imposes no redistribution restriction of the kind attached
-             to gated or non-commercial datasets. Use of the NYC.gov website and
-             its data is nonetheless subject to the City of New York's published
-             Terms of Use; consult the landing page above for the authoritative
-             and current terms, which may change independently of this
-             repository.
+  Basis      NYC Administrative Code § 23-502 (the Open Data Law) and the NYC
+             Open Data Terms of Use. This repository reads those terms as
+             publishing the datasets for public use; the City may require a
+             republisher to identify the source, retrieval date or version, and
+             modifications.
+
+See DATA_NOTICE.md for the exact committed partitions, retrieval date,
+checksums, modifications, and the explicit warning that the statutory citation
+and terms were not re-fetched when that notice was written.
 
 What this repository commits, and what it does not
 -------------------------------------------------
-  * Committed: a small derived sample of approximately 1,000 rows per service
-    (about 3,000 rows total, roughly 1.5 MB) under data/sample/, together with
-    its source URLs and sha256 checksums, so that tests and the offline
-    quickstart can run without network access.
-  * Committed: the 265-row taxi zone lookup table (about 12 KB) as a dbt seed.
+  * Committed: a derived sample of 1,000 rows per service (3,000 rows and
+    98,459 bytes total) under data/sample/, together with its source URLs and
+    sha256 checksums, so that tests and the offline quickstart can run without
+    network access.
+  * Committed: the 265-row, 12,331-byte taxi zone lookup table as a dbt seed.
   * NOT committed: the bronze, silver, and gold lake (data/lake/), any DuckDB
     database file, and any bulk Parquet extract. These are gitignored.
 
-Why this note exists even though the source is permissive
----------------------------------------------------------
-A permissive upstream licence is not a licence to be careless. This repository
-states its data provenance explicitly, commits only a minimal sample, keeps the
-derived lake out of version control, and attributes the publisher — the same
-discipline that would be mandatory for a restricted dataset (for example a
-CC-BY-NC-4.0 corpus, or gated data behind a data-use agreement, where
-redistribution of even a sample would NOT be permissible and only the code and
-the fetch scripts could be published).
+Why this note exists
+--------------------
+Credential-free access is not evidence of redistribution rights. This
+repository states the legal basis it relies on, records provenance and
+modifications, commits only a minimal sample, keeps the derived lake out of
+version control, and attributes the publisher.
 
 If you reuse this code with a different dataset, the dataset's own licence
 governs that data. Check it before committing any of it.

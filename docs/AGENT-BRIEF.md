@@ -47,7 +47,7 @@ Measured on the owner's actual machine (Apple Silicon, 10 cores = 4 performance 
 |---|---|---|---|
 | Core topology | 4 performance + 6 efficiency = 10 | owner-machine measured | **HIGH** — sets the A6 thread grid `1/2/4/8/10` and predicts scaling flattens after ~4 threads |
 | RAM | 32 GB, hard project ceiling 24.0 GB | owner-machine measured | **HIGH** — AC-4 gate |
-| Free disk | ~150 GB | owner-machine measured | **HIGH** — `full` footprint ≈ 45 GB peak; Makefile refuses `full` under 60 GB free |
+| Free disk | ~150 GB | owner-machine measured | **HIGH** — the ≈45 GB `full` footprint was a planning estimate, not measured in this repository; Makefile conservatively refuses `full` under 60 GB free |
 | LightGBM 100 rounds, 300k × 30 f32, 10 threads | 2.44 s (Low Power Mode) | owner-machine measured | **NONE** — no gradient boosting in this repo |
 | XGBoost 100 rounds, hist, depth 8 | 1.52 s (Low Power Mode) | owner-machine measured | **NONE** |
 | matmul 2048³ CPU / MPS | 16.02 / 8.27 ms/op, 1.9× (Low Power Mode) | owner-machine measured | **NONE** |
@@ -73,7 +73,7 @@ follows, and each resolution gets a one-paragraph ADR so a reviewer sees the rea
 
 | # | Conflict | Resolution | Record in |
 |---|---|---|---|
-| C1 | Spec mandates the numbered-root-script entrypoint pattern (`00_bootstrap.py` … `06_report.py`, "`ls` at root IS the architecture diagram") **and** AC-12's "≤ 10 visible non-directory entries at repo root." Those cannot both hold — the naive root has 18. | Root budget is **10 visible non-pipeline files** + the **7 numbered pipeline stages**, which are the documented architecture surface and are exempt. Concretely the 10 are: `README.md`, `LICENSE`, `Makefile`, `pyproject.toml`, `uv.lock`, `CHANGELOG.md`, `Dockerfile`, `docker-compose.yml`, `docker-compose.override.yml`, `entrypoint.sh`. **`requirements.txt` is dropped** — `uv.lock` is the lock, and an unpinned generated export at root is dead weight; if a `pip`-only consumer ever needs it, `uv export` writes it to `docs/requirements.export.txt` at release time. The AC-12 check counts non-pipeline files only. | `docs/adr/0009-root-file-budget.md` |
+| C1 | Spec mandates the numbered-root-script entrypoint pattern (`00_bootstrap.py` … `06_report.py`, "`ls` at root IS the architecture diagram") **and** AC-12's "≤ 10 visible non-directory entries at repo root." Those cannot both hold — the naive root has 18. | Publication review adds the required `DATA_NOTICE.md`, so the root budget is **11 visible non-pipeline files** + the **7 numbered pipeline stages**, which are the documented architecture surface and are exempt. Concretely the 11 are: `README.md`, `LICENSE`, `DATA_NOTICE.md`, `Makefile`, `pyproject.toml`, `uv.lock`, `CHANGELOG.md`, `Dockerfile`, `docker-compose.yml`, `docker-compose.override.yml`, `entrypoint.sh`. **`requirements.txt` is dropped** — `uv.lock` is the lock, and an unpinned generated export at root is dead weight; if a `pip`-only consumer ever needs it, `uv export` writes it to `docs/requirements.export.txt` at release time. The AC-12 check counts non-pipeline files only. | `docs/adr/0009-root-file-budget.md` |
 | C2 | AC-4 demands `grep -c 'memory_limit' --include='*.py' -r . == 1`. This becomes unsatisfiable the moment a test asserts the PRAGMA is set — which AC-4 itself implies you should do. | The invariant is **one *writer***, not one *mention*. The check is scoped to library code and excludes tests: `grep -rc "memory_limit" --include='*.py' ingestion lakehouse dq bench dashboard orchestration \| grep -v ':0' ` must return exactly `lakehouse/session.py:1`. `tests/lakehouse/test_session.py` is expected to mention it and is expected to. | `docs/adr/0009` (same ADR, second paragraph) |
 | C3 | AC-2 greps the README for `[0-9]{3},[0-9]{3},[0-9]{3}` and requires every match to "also appear in `reports/scale.json`" — but JSON stores `292903661`, not `292,903,661`, so the check can never pass. | The comparison is against the **comma-formatted rendering** of every integer in `scale.json`. `scripts/check_numbers.py` loads `scale.json`, formats every integer with `f"{n:,}"`, and asserts the README's grouped-digit matches are a subset of that set. That script is what CI runs; the raw grep in the spec is the intent, not the implementation. | `scripts/check_numbers.py` docstring + AC-2 below |
 
@@ -101,7 +101,7 @@ any.
 
 ## 1. Mission
 
-Build a **local, cloud-free medallion lakehouse over ~1 billion real NYC for-hire trip records** —
+Build a **local, cloud-free medallion lakehouse over real NYC for-hire trip records** —
 DuckDB remote-Parquet ingest into a hive-partitioned local lake, a frozen 16-column unified schema
 across three services whose schemas genuinely drift, dbt marts, a 14-rule data-quality *fact table*,
 Dagster-partitioned incremental backfills, and a four-backend × eight-query storage benchmark with
@@ -153,8 +153,9 @@ Verified 2026-07-25 by `git ls-files` at the initial commit.
 Three things sit outside the bootcamp distribution, and all three are hard for the same reason:
 **they require publishing numbers that might embarrass you.**
 
-1. **A query benchmark that would survive peer review, on a laptop** — 4 backends × 8 queries × 7
-   repeats × {cold-process, warm}, instrumented for *bytes actually read* from DuckDB's profiler
+1. **A query benchmark that would survive peer review, on a laptop** — the published sweep has
+   3 backends × 10 queries × 7 repeats × {cold-process, warm}, instrumented for *bytes actually
+   read* from DuckDB's profiler
    (not `os.path.getsize`), peak RSS, p50/p95, with a bootstrap 95% CI on every delta. Nobody in the
    reference peer set has ever published a confidence interval.
 2. **A data-quality *fact table*, not a pass/fail log** — 14 rules × service × month written into
@@ -196,12 +197,12 @@ Landing page — for citation only, never for scraping:
 |---|---|
 | Feed currency | through **2026-05** (≈ 2-month publication lag); `HEAD yellow_tripdata_2026-05.parquet` → 200, 69,699,174 B |
 | yellow 2025 full year | **48,722,602 rows** in 1.5 s (12 remote files, Parquet footer only) |
-| yellow 2023-01 → 2026-05 (41 files) | **147,201,830 rows** in 11.0 s |
+| yellow 2023-01 → 2026-05 (41 files) | **147,201,830 rows** in 11.0 s *(planning input from spec research; not measured in this repository)* |
 | **fhvhv 2025 full year** | **243,589,684 rows** in 11.0 s (12 files, `threads=1`) |
 | **green 2025 full year** | **591,375 rows** in 5.0 s |
 | fhvhv single month (2025-06) | **19,868,009 rows**, 490,819,474 B (468 MiB) |
 | yellow single month (2026-05) | 4,090,836 rows, 66.5 MiB |
-| Peak RSS, 12-file remote GROUP BY | **0.61 GB** (process peak 221 MB) |
+| Peak RSS, 12-file remote GROUP BY | **0.61 GB** (process peak 221 MB; planning input from spec research, not measured in this repository) |
 | **All services, 2025** | **292,903,661 rows** (sum of the three above) |
 
 ### 3.2 Schema drift — verified live, and it is the project's raw material
@@ -266,14 +267,16 @@ Write to `<path>.tmp` then `os.replace()` — atomic, so **no state is ever obse
 
 ### 3.4 Licence, provenance, redistribution
 
-NYC TLC trip records are published by a New York City government agency as **open public data with no
-DUA, no login, and no redistribution restriction.** This is deliberately the *opposite* of the gated
-medical-data situation elsewhere in the portfolio, and the contrast is itself a hiring signal.
+NYC TLC trip records are published by the NYC Taxi & Limousine Commission, an agency of the City of
+New York. Access requires no credentials, but access is not proof of redistribution rights. This
+repository relies on NYC Administrative Code § 23-502 and the NYC Open Data Terms of Use as described
+in `DATA_NOTICE.md`.
 
 Policy for this repo — non-negotiable:
 
-- The repo commits **only a 1,000-row-per-service derived sample** (3,000 rows, ~1.5 MB) with
-  attribution and source URLs in `data/README.md` and sha256s in `data/sample/MANIFEST.json`.
+- The repo commits **only a 1,000-row-per-service derived sample** (3,000 rows, 98,459 bytes) with
+  attribution, modifications and source URLs in `DATA_NOTICE.md` and sha256s in
+  `data/sample/MANIFEST.json`.
 - `data/lake/` is **fully gitignored**. No bronze/silver/gold parquet is ever committed.
 - `LICENSE` carries a `NOTE ON DATA` section stating that **MIT covers the CODE ONLY** and names the
   dataset and its terms. That is already written; do not weaken it.
@@ -282,8 +285,8 @@ Policy for this repo — non-negotiable:
 
 ### 3.5 THREE HARD GOTCHAS — you will hit all three. Each gets an ADR.
 
-**G1 — the CloudFront WAF penalty box.** `[SPEC-MEASURED, and re-triggered a second time during spec
-research.]` After roughly **50–60 rapid range/HEAD requests**, *every* request to
+**G1 — the CloudFront WAF penalty box.** `[SPEC-RESEARCH OBSERVATION — not measured by a recorded run
+in this repository.]` After roughly **50–60 rapid range/HEAD requests**, *every* request to
 `d37ci6vzurychx.cloudfront.net` returns `HTTP/2 403` with a **919-byte** CloudFront `Request blocked.`
 body — **including files that succeeded seconds earlier.** Recovery takes minutes, and the second
 penalty lasts longer than the first. A 159-file `full` backfill *will* trip it. Mandatory mitigations,
@@ -316,10 +319,10 @@ Measure them, publish the rates, and gate on them.**
 
 | Scope | Window | Files | Expected rows | Est. lake size | Use |
 |---|---|---|---|---|---|
-| `ci` | committed `data/sample/` | 3 | 3,000 | 1.5 MB | GitHub Actions, fully offline |
+| `ci` | committed `data/sample/` | 3 | 3,000 | 98,459 bytes | GitHub Actions, fully offline |
 | `smoke` | 2025-06 × 3 services | 3 | ~24.5 M | ~1.2 GB | local dev loop |
 | `dev` | 2025-01 → 2025-12 × 3 services | 36 | **292,903,661** `[SPEC-MEASURED]` | ~10 GB | the cross-check row in every table |
-| `full` | 2022-01 → 2026-05 × 3 services | **159** | **~1.0–1.1 B `[TARGET — MUST BE MEASURED]`** | ~40–45 GB | the published headline |
+| `full` | 2022-01 → 2026-05 × 3 services | **159** | **~1.0–1.1 B `[TARGET — MUST BE MEASURED]`** | ~40–45 GB *(planning estimate, not measured in this repository)* | the published headline |
 
 **HEADLINE-NUMBER RULE (non-negotiable).** The README says the number `make count` printed and nothing
 else. `make count` writes `reports/scale.json` — per-service, per-month row counts, the total, the
@@ -341,6 +344,7 @@ and the read path.** Enforced by `tests/test_architecture.py`, not by convention
 nyc-mobility-lakehouse/
 ├── README.md                           # Business questions BEFORE technology. 6 results tables. §7.
 ├── LICENSE                             # MIT + NOTE ON DATA (code ≠ dataset)
+├── DATA_NOTICE.md                      # exact committed data, terms basis, provenance, modifications
 ├── CHANGELOG.md                        # one entry per slice tag
 ├── Makefile                            # setup|bootstrap|count|ingest|silver|dq|marts|bench|report|figures|test|all|lake-size
 ├── pyproject.toml                      # requires-python=">=3.12,<3.13"; groups: dev|dash|orchestration
@@ -351,7 +355,7 @@ nyc-mobility-lakehouse/
 │                                       #   services: lakehouse (CLI/jobs) | dagster | dashboard
 ├── docker-compose.override.yml         # local dev bind mounts
 ├── entrypoint.sh                       # set -e, BOUNDED wait-for-lake, per-stage banner, exec "$@"
-│                                       #   ── 10 visible non-pipeline root files. See ADR-0009 (conflict C1).
+│                                       #   ── 11 visible non-pipeline root files. See ADR-0009 (conflict C1).
 ├── .python-version                     # 3.12
 ├── .gitignore                          # data/lake/ data/.duckdb_tmp/ reports/benchmarks/raw/ target/
 │                                       #   logs/ .dagster_home/ .claude/ *.duckdb *.duckdb.wal *.parquet
@@ -462,7 +466,7 @@ nyc-mobility-lakehouse/
 │   │   ├── q5_zone_join.sql            #     join dim_zone, group by borough
 │   │   ├── q6_window.sql               #     7-day trailing avg per zone
 │   │   ├── q7_od_selfjoin.sql          #     OD matrix for one borough pair
-│   │   └── q8_needle.sql               #     highly selective predicate, ~10 rows out of ~1B
+│   │   └── q8_needle.sql               #     highly selective predicate over the configured scope
 │   ├── backends.py                     #   remote_httpfs | local_parquet_hive | local_parquet_flat | duckdb_native
 │   ├── harness.py                      #   2 warmups + 7 repeats; cold(fresh process) & warm; captures wall_ms,
 │   │                                   #   bytes_read (EXPLAIN ANALYZE), peak RSS (getrusage), rows_out.
@@ -485,7 +489,7 @@ nyc-mobility-lakehouse/
 │   ├── README.md                       #   data dictionary (column|dtype|units|nullable|service|source),
 │   │                                   #   provenance URLs, TLC terms, measured counts, checksums,
 │   │                                   #   the 3 drift axes, the measured dirtiness rates
-│   ├── sample/                         #   COMMITTED, ~1.5 MB. CI + quickstart run against these.
+│   ├── sample/                         #   COMMITTED, 98,459 bytes. CI + quickstart run against these.
 │   │   ├── yellow_sample.parquet       #     1,000 rows from 2025-06, INCLUDING ≥5 deliberately preserved
 │   │   ├── green_sample.parquet        #     dirty rows (out-of-month ts, negative total, zero-distance
 │   │   ├── fhvhv_sample.parquet        #     nonzero-fare) so the DQ tests have something real to catch
@@ -581,7 +585,8 @@ feature code exists**. Then `ingestion/urls.py`, `ingestion/probe.py`, `lakehous
 
 **DEMO 1:** `make count SCOPE=dev` HEADs 36 URLs and runs one remote `count(*)`, printing
 `292,903,661 rows across 36 files in N.N s, peak RSS X.XX GB` and writing `reports/scale.json`.
-**DEMO 2:** `make count SCOPE=full` does the same for 159 files and writes the real ~1B figure.
+**DEMO 2:** `make count SCOPE=full` does the same for 159 files and writes the measured total,
+whatever it is.
 
 **VERIFY:**
 ```bash
@@ -718,13 +723,13 @@ correct and impressive answer. AC-11 greps for it.
 
 ---
 
-### Slice 5 — Benchmark harness: four backends × eight queries (8–10 h)
+### Slice 5 — Benchmark harness: three published backends × ten queries (8–10 h)
 
 **Build:** `bench/harness.py` — 2 warmups + **7** repeats, `cold` (fresh process) and `warm` modes,
 capturing `wall_ms`, `bytes_read` from `EXPLAIN ANALYZE` / DuckDB profiling output, peak RSS from
 `resource.getrusage(RUSAGE_SELF).ru_maxrss`, and `rows_out`; **append-only** JSONL into
 `reports/benchmarks/raw/`; `bench/stats.py` with p50/p95 + bootstrap 95 % CI; `bench/backends.py`;
-the eight `bench/queries/*.sql`; `05_benchmark.py`; `docs/benchmark-methodology.md`.
+the ten `bench/queries/*.sql`; `05_benchmark.py`; `docs/benchmark-methodology.md`.
 
 `05_benchmark.py` **detects `/.dockerenv`**, prints a loud warning banner, and tags output
 `environment=container` so containerized trials can never be aggregated into the published summary
@@ -732,8 +737,8 @@ the eight `bench/queries/*.sql`; `05_benchmark.py`; `docs/benchmark-methodology.
 throughput is a fraction of host-native; benchmarking there would produce numbers that are both bad
 and unreproducible on Linux).
 
-**DEMO:** README Table 2 populated end-to-end at `SCOPE=dev` — remote httpfs vs hive-partitioned local
-vs flat local vs DuckDB native, with a real speedup column and a real bytes-read column.
+**DEMO:** README Table 2 populated end-to-end — hive-partitioned local vs flat local vs DuckDB
+native, with a real bytes-read column. `remote_httpfs` was not run in the published sweep.
 
 **VERIFY:**
 ```bash
@@ -840,7 +845,7 @@ machine in under 10 minutes with zero manual steps, and the README's headline ro
 
 **VERIFY:**
 ```bash
-make lake-size                                     # per-layer GB; sanity-check against the ~45 GB estimate
+make lake-size                                     # compare with the ~45 GB planning estimate, not a repository measurement
 ./scripts/verify_fresh_clone.sh                    # A4 — must PASS, and you fix failures, not report them
 uv run python scripts/check_numbers.py             # C3 — README digits ⊆ scale.json
 rm -rf reports/figures && make figures && git status --short   # AC-14: no unexpected files, all restored
@@ -985,11 +990,11 @@ file in `git ls-files` or a number in `reports/*.json`, it does not ship.**
 
 | # | Section | Required content | Backed by |
 |---|---|---|---|
-| 1 | `# NYC Mobility Lakehouse — a billion-row medallion lakehouse on one laptop, with measured storage tradeoffs` | H1 names the DOMAIN + ARTIFACT. Never `# README`. | — |
+| 1 | `# NYC Mobility Lakehouse — a medallion lakehouse on one laptop, with measured storage tradeoffs` | H1 names the DOMAIN + ARTIFACT. Never `# README`. | — |
 | 2 | Badges | CI (after a green run) · coverage (real measured %) · Python 3.12 · License MIT. **No badge before the thing it claims is true.** | `.github/workflows/ci.yml`, `--cov-fail-under`, `pyproject.toml`, `LICENSE` |
 | 3 | Two-sentence hook + **a number above the fold** | The measured total row count from `reports/scale.json`, rendered by `06_report.py`. Never typed. | `reports/scale.json` |
 | 4 | **The three business questions, bolded, before any technology** | (1) Where and when is demand, by zone and hour? (2) What changed when the CBD congestion charge took effect 2025-01-05? (3) What share of an fhvhv passenger fare reaches the driver? | `dbt/models/marts/` |
-| 5 | Spec strip | **Focus** — lakehouse engineering + storage-layout measurement · **Data** — NYC TLC yellow+green+fhvhv, N rows, 2022-01→2026-05 ([source](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page)) · **Stack** — Python 3.12 · DuckDB 1.5.5 · dbt-duckdb 1.10.1 · Dagster 1.13.15 · Streamlit · Docker · **Output** — a medallion lake + 5 marts + a 14-rule DQ fact table + a 4-backend benchmark with CIs | — |
+| 5 | Spec strip | **Focus** — lakehouse engineering + storage-layout measurement · **Data** — NYC TLC yellow+green+fhvhv, N rows, 2022-01→2026-05 ([source](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page)) · **Stack** — Python 3.12 · DuckDB 1.5.5 · dbt-duckdb 1.10.1 · Dagster 1.13.15 · Streamlit · Docker · **Output** — a medallion lake + 5 marts + a 14-rule DQ fact table + a 3-backend published benchmark with CIs | — |
 | 6 | `📄 **[Read the full results & analysis →](reports/RESULTS.md)**` | one line | `reports/RESULTS.md` |
 | 7 | `## Key Findings` | 4 bullets, each with a hard number. **One of them MUST be something that did not work** — a NULL ablation with its CI. | `reports/benchmarks/summary.json` |
 | 8 | `## Results` | **Tables 1–6 exactly as specified in §7.3.** Each with its `<sub>` footer naming commit SHA, scope, and the reproducing `make` target. | `06_report.py` |
@@ -1045,8 +1050,9 @@ make count && make ingest && make silver && make marts. Commit abc1234. MacBook 
 | # | Query | Rows out | Backend | Cold p50 (ms) | Cold p95 (ms) | Warm p50 (ms) | Warm p95 (ms) | Bytes read (MB) | Peak RSS (GB) | Speedup vs remote (×) |
 |---|---|---|---|---|---|---|---|---|---|---|
 
-8 queries × 4 backends = **32 rows**, grouped by query. Backends: `remote_httpfs`,
-`local_parquet_hive`, `local_parquet_flat`, `duckdb_native`. **`Bytes read` is mandatory and comes
+10 queries × 3 backends × 2 modes = **60 rows**, grouped by query. Published backends:
+`local_parquet_hive`, `local_parquet_flat`, `duckdb_native`; `remote_httpfs` was not run in the
+published sweep. **`Bytes read` is mandatory and comes
 from DuckDB's profiling output, not from file sizes** — it is the column that proves partition pruning
 and projection pushdown actually fired, and it is what separates this from a stopwatch. p50/p95 over
 7 repeats after 2 warmups. `Speedup vs remote` = `remote warm p50 / this warm p50`; **bold it only
@@ -1297,8 +1303,9 @@ signal in the repo.
    adjustment; 2025 also carries post-pandemic recovery and fare-schedule changes.
 4. **Benchmarks are host-native and single-machine.** Docker numbers are deliberately excluded
    (ADR-0007); nothing here is a distributed-systems claim.
-5. **DQ thresholds are judgment calls.** They were frozen before the first `full` run and every
-   change is a separate commit with a rationale, but they remain choices, not facts.
+5. **DQ thresholds are judgment calls.** `dropoff_after_pickup` was adjusted post hoc from 1.0% to
+   2.5% after observing 68,583 failures in yellow 2025-06 (commit `0613c2c`); the thresholds remain
+   choices, not facts.
 6. **The upstream feed is restated occasionally.** Published numbers are pinned to the etag set
    recorded in `reports/scale.json`, not to a date; a later re-run may legitimately differ.
 
@@ -1525,7 +1532,7 @@ Taken from the spec, with C1–C3 resolved per §0.3. Every one is a command, no
 | AC-10 | **Benchmarks are statistically defensible.** `summary.json` has **≥ 7** repeats for every (query, backend, mode) cell; every delta carries a bootstrap 95 % CI; every ablation carries a mechanically-derived verdict; `bytes_read` populated for all 32 Table-2 rows **from DuckDB profiling, not `os.path.getsize`**; `benchmark-methodology.md` states cold-cache semantics and lists uncontrolled confounders. | the assertion snippet in Slice 5 |
 | AC-11 | **At least one honest negative is published.** `RESULTS.md` has a `What did NOT work` section with **≥ 2** concrete numbered entries, and Table 3 has **≥ 1** `NULL` verdict. If all six ablations WIN, the README contains an explicit paragraph flagging that as suspicious and describing the re-verification. | the assertion snippet in Slice 6 |
 | AC-12 | **No causal overclaim.** Table 6 presents pre/post differences only; every row has a non-empty `Caveat`; causal language never appears without a disclaimer in the same paragraph. | `docs-drift.yml` causal-language step |
-| AC-13 | **Style-guide floor cleared.** MIT `LICENSE` · `pyproject.toml` + committed `uv.lock` + `.python-version` · **≥ 6** Mermaid diagrams as both `.mmd` and exported `.svg` · **≥ 9** ADRs · **≥ 70 %** coverage on the pure core · NumPy-style docstrings with return types on every public function · **zero `print()` in library code** (structlog only, ruff `T201`) · zero committed credentials (`detect-secrets`) · `.gitignore` covers `data/lake/`, `*.duckdb`, `target/`, `.dagster_home/`, `.claude/` · **≤ 10 visible non-pipeline root files** (C1). | `uv run ruff check .`, `git ls-files \| wc -l` spot checks |
+| AC-13 | **Style-guide floor cleared.** MIT `LICENSE` · `DATA_NOTICE.md` · `pyproject.toml` + committed `uv.lock` + `.python-version` · **≥ 6** Mermaid diagrams as both `.mmd` and exported `.svg` · **≥ 9** ADRs · **≥ 70 %** coverage on the pure core · NumPy-style docstrings with return types on every public function · **zero `print()` in library code** (structlog only, ruff `T201`) · zero committed credentials (`detect-secrets`) · `.gitignore` covers `data/lake/`, `*.duckdb`, `target/`, `.dagster_home/`, `.claude/` · **≤ 11 visible non-pipeline root files** (C1). | `uv run ruff check .`, `git ls-files \| wc -l` spot checks |
 | AC-14 | **Commit history is a portfolio artifact.** **≥ 40** atomic conventional commits (`feat(ingest):`, `fix(conform):`, `test(dq):`, `docs(adr):`) across **≥ 9** branches, tags at each slice boundary, and a `CHANGELOG.md`. No single commit adds more than one slice. | `git log --oneline`, `git tag` |
 | AC-15 | **Every figure is regenerated, never hand-exported.** `rm -rf reports/figures && make figures` restores every image referenced by the README and `reports/*.md`, and `git status` reports no unexpected files. No image exists without a script that produces it. | the snippet in Slice 8 |
 
@@ -1537,8 +1544,9 @@ Taken from the spec, with C1–C3 resolved per §0.3. Every one is a command, no
    A previous agent spawned three concurrent benchmark processes and drove the owner's laptop to
    loadavg 32 while he was working. One job at a time. `make bench` is single-process by design —
    keep it that way.
-2. **Do not bulk-download the dataset.** Remote footer reads counted 147 M rows in 11 s. Bulk
-   download is slower, burns 45 GB, and trips the WAF.
+2. **Do not bulk-download the dataset.** The 147,201,830-row / 11.0 s figure was a planning input
+   from spec research, not measured in this repository. Bulk download is slower to the first answer,
+   consumes the unmeasured full-dataset footprint, and increases WAF exposure.
 3. **Do not parallelise remote reads.** `REMOTE_THREADS=1` (2 max). Threads are the rate-limit dial.
 4. **Do not let CI touch `d37ci6vzurychx.cloudfront.net`.** Ever. AC-2.
 5. **Do not unpin `dbt-core` to make Dagster resolve.** If the trio breaks, **drop Dagster**
@@ -1712,7 +1720,7 @@ run ./scripts/verify_fresh_clone.sh
        • quickstart references an untracked file  → commit it, or generate it in the script
        • missing .env.example key                 → add it with a safe default
        • a step is missing from the README        → add the step
-       • hardcoded /Users/armandogonzalez path    → make it relative or configurable
+       • hardcoded absolute path under a developer's home directory → make it relative or configurable
        • port already in use                      → use this repo's assigned port from A1
        • quickstart needs the network             → it must run on data/sample/; fix SCOPE=smoke
        • docker build pulls 43 MB of data/        → fix .dockerignore

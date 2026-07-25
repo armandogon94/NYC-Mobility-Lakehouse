@@ -14,14 +14,14 @@ served from a CloudFront asset host.
   — 12,331 bytes, sha256 `1a99e105092230f8620f301edcca7f80d3080642ff404d28ed957d3fa222c8ed`,
   asserted on every fetch by `ingestion/zones.py`
 
-**Licence.** MIT covers the CODE ONLY. See the `NOTE ON DATA` section of `LICENSE` and
-[ADR-0002](../docs/adr/0002-data-provenance-and-redistribution.md), which explains why a
-permissive source does not license carelessness.
+**Licence.** MIT covers the CODE ONLY. See [`DATA_NOTICE.md`](../DATA_NOTICE.md),
+the `NOTE ON DATA` section of `LICENSE`, and
+[ADR-0002](../docs/adr/0002-data-provenance-and-redistribution.md).
 
 ## What is committed, and what is not
 
-Committed: **3,000 rows**
-(96 KB) across 3 files, plus the 265-row zone dimension.
+Committed: **3,000 rows** (98,459 bytes, about 96 KiB) across 3 files, plus the
+265-row zone dimension.
 
 | File | Service | Rows | Dirty rows preserved | Bytes | sha256 (first 16) |
 |---|---|---:|---:|---:|---|
@@ -165,5 +165,7 @@ The city's own 2025 files contain trips dated 2007 and 2008. These rows are
 | 13 | `trip_id_unique_within_partition` | ERROR | yellow, green, fhvhv | 2.00% | brief-proposed |
 | 14 | `null_by_construction_contract` | ERROR | yellow, green, fhvhv | 0.00% | brief-proposed |
 
-Thresholds were frozen before the first backfill. Every later change is its own commit
-with a rationale in the message; one such change exists in the history.
+The `dropoff_after_pickup` threshold moved from 1.0% to 2.5% in commit `0613c2c`
+after 68,583 failures were observed in yellow 2025-06. This was a **post-hoc
+adjustment**, not a threshold frozen before the backfill; the commit message
+records the observed breakdown and rationale.
