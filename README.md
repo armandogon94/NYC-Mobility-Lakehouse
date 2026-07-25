@@ -76,9 +76,9 @@ are published below.**
 |---|---:|---:|---:|---:|---:|---:|
 | remote source | 36 | 292,903,661 | 6.34 | 211.5 | 0.07 | 1.39 M rows/s |
 | bronze | 3 | 24,240,359 | 0.53 | — | — | — |
-| silver | 3 | 24,240,359 | 0.85 | 61.0 | 1.49 | 0.40 M rows/s |
+| silver | 3 | 24,240,359 | 0.85 | 0.4 | 0.13 | 65.87 M rows/s |
 | gold (fct_trip + 5 marts) | 8 | 24,171,426 | 4.88 | 39.2 | 0.06 | 0.62 M rows/s |
-| **TOTAL** | | | **6.26** | **314.0** | **2.35** | |
+| **TOTAL** | | | **6.26** | **254.2** | **2.24** | |
 
 <sub>The `remote source` row was measured at **SCOPE=dev** (`make count SCOPE=dev`, footer reads only, nothing downloaded). The bronze/silver/gold rows are the lake actually built, at **SCOPE=smoke**. Reproduce: `make count SCOPE=dev && make all SCOPE=smoke`. Commit `f7f0cd2`. MacBook Pro, Apple Silicon, 10 cores (4 performance + 6 efficiency), 32 GB, host-native — not Docker (see [ADR-0007](docs/adr/0007-benchmarks-run-on-host-not-in-docker.md)).</sub>
 
@@ -228,6 +228,25 @@ are published below.**
 <!-- END GENERATED: 06_report.py -->
 
 ---
+
+## The dashboard
+
+Three tabs, one per business question, on a read-only connection. Captured from a live
+run by the committed `scripts/capture_screenshots.py`, so they are regenerable rather
+than hand-cropped one-offs.
+
+<img src="docs/images/dashboard-congestion.png" width="820" alt="The congestion-pricing tab, showing the pre/post table with its visible 'descriptive, not causal' caveat banner above it">
+
+Note that the caveat is **on the screen**, not buried in a footnote: a reader who only
+ever sees this tab still cannot mistake a pre/post difference for a causal estimate.
+
+<img src="docs/images/dashboard-driver-economics.png" width="820" alt="The driver-economics tab, showing the measured share of an fhvhv passenger fare that reaches the driver, with the note that yellow and green are excluded rather than counted as zero">
+
+yellow and green are **absent** from this tab rather than shown as zero, because they
+publish no `driver_pay` column at all. DQ rule 14 asserts the conform layer never
+invents that value, and this is the read-side half of the same discipline.
+
+<img src="docs/images/dashboard-service-mix.png" width="820" alt="The service-mix tab, showing yellow/green/fhvhv trip and revenue share by month">
 
 ## Who this is for
 
@@ -488,6 +507,13 @@ uv run python scripts/check_numbers.py
 
 ## Data quality
 
+<img src="reports/figures/dq_fail_rates.png" width="820" alt="Measured data-quality fail rate per rule on a log x-axis, orange bars for ERROR-severity rules that quarantine and blue for WARN rules that are recorded and kept">
+
+Log scale, because the real rates span from 0.0001 % to 37 %. A linear axis would
+render the two most interesting findings as an invisible sliver against the axis.
+Regenerate with `make figures`; it is rendered from `reports/dq_summary.json`, so it
+cannot show a number no make target produced.
+
 ```mermaid
 flowchart TB
     s[("silver partition")] --> fan["14-rule evaluation<br/>dq/rules.py — pure predicates, one scan"]
@@ -543,6 +569,15 @@ sequenceDiagram
 
 Publishing your own confounders inside the diagram is the cheapest credibility signal
 in the repository.
+
+<img src="reports/figures/a6_thread_scaling.png" width="700" alt="Ablation A6 thread scaling: measured median wall time against DuckDB thread count, with a dotted perfect-scaling reference line and the mechanical verdict annotated at each point">
+
+The dotted line is perfect scaling. The measured curve leaves it after about four
+threads — which is what the 4 performance + 6 efficiency core split predicts — but it
+does **not** flatten: every point's 95 % CI excludes zero, so the harness assigned WIN
+to all four, contradicting the hypothesis written down before the measurement.
+
+<img src="reports/figures/ablation_verdicts.png" width="620" alt="Bar chart of ablation verdict counts: six WIN, four NULL, one REGRESSION, all assigned mechanically from the bootstrap confidence interval">
 
 **Cold-cache semantics, verbatim:** *"Cold" = a fresh DuckDB connection per trial; the
 macOS page cache is **NOT** purged (that requires `sudo purge`, which is off by default

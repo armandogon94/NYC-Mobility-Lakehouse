@@ -31,9 +31,9 @@ what was actually executed, and the scope is named on every table.
 |---|---:|---:|---:|---:|---:|---:|
 | remote source | 36 | 292,903,661 | 6.34 | 211.5 | 0.07 | 1.39 M rows/s |
 | bronze | 3 | 24,240,359 | 0.53 | — | — | — |
-| silver | 3 | 24,240,359 | 0.85 | 61.0 | 1.49 | 0.40 M rows/s |
+| silver | 3 | 24,240,359 | 0.85 | 0.4 | 0.13 | 65.87 M rows/s |
 | gold (fct_trip + 5 marts) | 8 | 24,171,426 | 4.88 | 39.2 | 0.06 | 0.62 M rows/s |
-| **TOTAL** | | | **6.26** | **314.0** | **2.35** | |
+| **TOTAL** | | | **6.26** | **254.2** | **2.24** | |
 
 <sub>The `remote source` row was measured at **SCOPE=dev** (`make count SCOPE=dev`, footer reads only, nothing downloaded). The bronze/silver/gold rows are the lake actually built, at **SCOPE=smoke**. Reproduce: `make count SCOPE=dev && make all SCOPE=smoke`. Commit `f7f0cd2`. MacBook Pro, Apple Silicon, 10 cores (4 performance + 6 efficiency), 32 GB, host-native — not Docker (see [ADR-0007](docs/adr/0007-benchmarks-run-on-host-not-in-docker.md)).</sub>
 
