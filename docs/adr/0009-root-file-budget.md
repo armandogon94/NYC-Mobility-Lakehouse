@@ -47,18 +47,23 @@ it carries; a doc reference is not a writer.
 Implemented twice, deliberately: as a grep step in `ci.yml`, and as
 `tests/test_architecture.py::test_memory_limit_is_written_in_exactly_one_module`.
 
-## C3 — the number check compares comma renderings, not raw integers
+## C3 — numeric set membership is repository-wide, but not field-level provenance
 
 The specification greps the README for `[0-9]{3},[0-9]{3},[0-9]{3}` and requires
 each match to "also appear in `reports/scale.json`". It cannot pass as written:
 the JSON stores `292903661` and the README renders `292,903,661`.
 
-**Resolution.** `scripts/check_numbers.py` loads every report artifact, formats
-every integer it finds with `f"{n:,}"`, and asserts the README's grouped-digit
-matches are a **subset** of that set. A short allow-list covers structural
-constants (the 12,331-byte zone file, the 1e9 comparison threshold, the sample row
-count), each with its justification inline so the list cannot quietly become an
-escape hatch.
+**Resolution.** `scripts/check_numbers.py` discovers every tracked Markdown file,
+loads every committed JSON measurement artifact, and checks grouped integers,
+decimals, and percentages against exact or standard report renderings. A justified
+allow-list covers structural constants, version boundaries, historical planning
+inputs, and explicit non-measurement examples. The script fails if an exception
+has no justification or is unused.
+
+This remains a set-membership check: it proves that a numeric rendering is available
+somewhere in the artifact set, not that one sentence is bound to one correct JSON
+field. Generated tables receive the stronger check: `docs-drift.yml` runs
+`06_report.py --render-only` and fails on a diff.
 
 That script is what CI runs. It already earned its place: on first execution it
 caught an illustrative nine-figure number left in the placeholder README.

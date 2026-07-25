@@ -25,7 +25,7 @@ and landing is one file per invocation through a manifest.
 |---|---|---|
 | Row count, 3 files (`SCOPE=smoke`) | 11.7 s | footers only |
 | Row count, 36 files (`SCOPE=dev`), 292,903,661 rows | 211.5 s | footers only |
-| Out-of-year pickup timestamps across 12 yellow 2025 files | 405.5 s | one column |
+| Out-of-year pickup timestamps across 12 yellow 2025 files | 204.4 s | one column |
 | Peak RSS for the 36-file count | **0.07 GB** | — |
 
 Counting 292.9 million rows across 36 remote files cost 211 seconds and 0.07 GB

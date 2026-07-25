@@ -1,19 +1,18 @@
 #!/usr/bin/env python
-"""Assert every grouped-digit number in the README came from a measurement.
+"""Check numeric tokens across every tracked Markdown document.
 
-Spec conflict C3, resolved. AC-2's intent is::
+This is a repository-wide set-membership check, not field-level provenance. It
+recognises grouped integers, grouped or ungrouped decimals, and percentages,
+then requires each token to be either:
 
-    grep -oE '[0-9]{3},[0-9]{3},[0-9]{3}' README.md
-    # every match must also appear in reports/scale.json
+* an exact or standard report rendering of a numeric value found somewhere in a
+  committed JSON measurement artifact; or
+* an explicitly justified structural literal in :data:`ALLOWED_LITERALS`.
 
-but that check can never pass as written, because ``scale.json`` stores
-``292903661`` and the README renders ``292,903,661``. The comparison implemented
-here is against the **comma-formatted rendering** of every integer found in the
-report artifacts: load the JSON, format every integer with ``f"{n:,}"``, and
-assert the README's grouped-digit matches are a subset of that set.
-
-Small grouped numbers (four digits, e.g. ``3,000``) are also checked, so a
-hand-typed row count cannot hide by being small.
+Standard renderings cover the precision, percentage, decimal-unit, and binary-unit
+conversions used by ``06_report.py``. The check cannot prove that a sentence cites
+the *correct field* in the correct artifact. Generated-table drift is checked
+separately by re-running ``06_report.py --render-only`` in ``docs-drift.yml``.
 
 Usage
 -----
@@ -26,20 +25,16 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
-from lakehouse.publication import GENERATED_DOCUMENT_PATHS
-
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-#: Files whose integers are considered measured. Every one is written by a make
-#: target, never by hand.
-#: Every artifact a make target writes. This list must stay complete: an artifact
-#: missing from it makes genuine measurements look untraceable, which trains the
-#: reader to ignore the check. Kept as globs so a new per-scope artifact is picked
-#: up automatically.
+#: JSON measurement artifacts written by documented pipeline or measurement
+#: commands. Globs keep per-scope scale artifacts in the gate automatically.
 ARTIFACT_GLOBS: tuple[str, ...] = (
     "reports/scale*.json",
     "reports/lake_size.json",
@@ -52,55 +47,131 @@ ARTIFACT_GLOBS: tuple[str, ...] = (
     "reports/benchmarks/summary.json",
 )
 
-#: Documents whose grouped-digit numbers must be traceable.
-DOCUMENTS: tuple[str, ...] = tuple(path.as_posix() for path in GENERATED_DOCUMENT_PATHS)
+#: The publication surface must also work in Docker/source archives, where
+#: ``.git`` is intentionally absent. In a Git checkout, ``markdown_documents``
+#: compares this manifest with ``git ls-files '*.md'`` and fails on drift.
+PUBLISHED_MARKDOWN_PATHS: tuple[str, ...] = (
+    "CHANGELOG.md",
+    "DATA_NOTICE.md",
+    "README.md",
+    "data/README.md",
+    "docs/AGENT-BRIEF.md",
+    "docs/PROGRESS.md",
+    "docs/adr/0001-duckdb-remote-parquet-over-bulk-download.md",
+    "docs/adr/0002-data-provenance-and-redistribution.md",
+    "docs/adr/0003-cloudfront-waf-rate-limit-mitigation.md",
+    "docs/adr/0004-medallion-boundaries-and-unified-schema.md",
+    "docs/adr/0005-dagster-as-a-thin-wrapper-not-the-core.md",
+    "docs/adr/0006-dbt-core-pinned-below-1.12-for-dagster-dbt.md",
+    "docs/adr/0007-benchmarks-run-on-host-not-in-docker.md",
+    "docs/adr/0008-no-llm-component-and-why.md",
+    "docs/adr/0009-root-file-budget.md",
+    "docs/adr/0010-layering-exemption-for-the-cli-composition-root.md",
+    "docs/architecture.md",
+    "docs/benchmark-methodology.md",
+    "docs/ports.example.md",
+    "reports/DATA-QUALITY.md",
+    "reports/RESULTS.md",
+)
 
-GROUPED = re.compile(r"\d{1,3}(?:,\d{3})+")
+#: Grouped integers/decimals, ordinary decimals, and integer/decimal percentages.
+#: Dotted versions such as ``1.5.5`` and digits embedded in identifiers are
+#: excluded by the word/dot boundaries; their component fragments are not claims.
+NUMERIC_TOKEN = re.compile(
+    r"(?<![\w.])"
+    r"(?:"
+    r"\d{1,3}(?:,\d{3})+(?:\.\d+)?"
+    r"|"
+    r"\d+\.\d+"
+    r"|"
+    r"\d+(?=\s*%)"
+    r")"
+    r"(?:\s*%)?"
+    r"(?![\w.])"
+)
 
 #: Numbers that are structurally part of the repo's vocabulary rather than
-#: measurements: dataset shape constants stated in cfg/ and the brief, and years.
-#: Each is justified so this list cannot quietly become an escape hatch.
+#: measurements. Every entry needs a non-empty justification and must be consumed
+#: by at least one tracked Markdown token that is not already artifact-backed.
 ALLOWED_LITERALS: dict[str, str] = {
+    "0.0041%": "illustrative DQ sentence in the original execution brief, not a result",
+    "0.61": "spec-research RSS planning input explicitly labelled not measured in this repository",
+    "0.964": "cautionary AUC example from another repository, not a result from this project",
+    "1.39": "06_report.py-derived remote throughput: scale total_rows / wall_seconds / 1e6",
+    "1.52": "owner-machine XGBoost context explicitly labelled irrelevant to this project",
+    "1.9": "owner-machine matmul context explicitly labelled irrelevant to this project",
+    "2.2": "section 2.2 reference in the original execution brief",
+    "2.44": "owner-machine LightGBM context explicitly labelled irrelevant to this project",
+    "3.08": "06_report.py-derived silver throughput: rows_out / wall_seconds / 1e6",
+    "3.12": "supported Python minor version, pinned by pyproject.toml and .python-version",
+    "3.13": "excluded Python minor-version boundary in pyproject.toml",
+    "3.14": "dagster-dbt Python compatibility boundary documented in the lock rationale",
+    "3.2": "section 3.2 reference in the original execution brief",
+    "6.1": "section 6.1 reference in the original execution brief",
+    "6.2": "section 6.2 reference in the original execution brief",
+    "7.2": "section 7.2 reference in the original execution brief",
+    "7.5": "section 7.5 reference in the original execution brief",
+    "8.2": "section 8.2 reference in the original execution brief",
+    "8.3": "section 8.3 reference in the original execution brief",
+    "8.27": "owner-machine matmul context explicitly labelled irrelevant to this project",
     "12,331": "byte length of taxi_zone_lookup.csv, pinned in cfg/sources.yaml and sha256-asserted",
+    "16.02": "owner-machine matmul context explicitly labelled irrelevant to this project",
+    "24.0": "project RAM ceiling policy recorded in the execution brief, not an observed peak",
+    "24.5": "smoke-scope planning estimate in the original execution brief, not a result",
+    "26,909": "green sample byte count recorded in data/sample/MANIFEST.json",
+    "27,356": "yellow sample byte count recorded in data/sample/MANIFEST.json",
+    "44,194": "fhvhv sample byte count recorded in data/sample/MANIFEST.json",
+    "66.5": "single-file size from spec research, not measured in this repository",
+    "69,699,174": "single-file byte count from spec research, not measured in this repository",
+    "70%": "test-coverage target in the original execution brief, not an observed result",
     "98,459": "sum of the three committed file byte counts in data/sample/MANIFEST.json",
+    "147,201,830": "planning row count explicitly labelled not measured in this repository",
+    "241.5": "06_report.py-derived total wall time across the measured Table 1 stages",
+    "900,000,000": "unmet full-scope acceptance threshold in the original execution brief",
+    "968,431,207": "hypothetical example in the anti-fabrication rule, not a measurement",
     "1,022,574": "byte length of taxi_zones.zip, pinned upstream asset size",
-    "1,000,000,000": "the 1e9 threshold the headline is compared against, not a measurement",
+    "4,090,836": "single-file row count from spec research, not measured in this repository",
     "1,000": "rows per service in the committed sample, set by scripts/make_sample.py --rows",
     "3,000": "total committed sample rows = 3 services x 1,000, set by the same flag",
-    "10,000": "bootstrap resamples, declared in cfg/bench.yaml",
-    "122,880": "DuckDB's default parquet row-group size, an ablation A3 variant in cfg/bench.yaml",
-    "1,000,000": "bronze ROW_GROUP_SIZE, declared in ingestion/landing.py",
-    "10,000,000": "ablation A3 row-group variant declared in cfg/bench.yaml",
 }
 
 
-def _collect_strings(node: Any, out: set[str]) -> None:
-    """Collect grouped-digit tokens that appear inside artifact STRING values.
+def extract_numeric_tokens(text: str) -> list[str]:
+    """Return normalized numeric tokens from Markdown or an artifact string."""
+    return [match.group(0).replace(" ", "") for match in NUMERIC_TOKEN.finditer(text)]
 
-    Some measurement scripts render a number into a human-readable string before
-    writing it (``"hour 18: 1,433,175"``). Those numbers are measured — they were
-    produced by a make target — so they are traceable, and the check must see them.
-    Missing this made the first run flag six genuine measurements as untraceable.
 
-    Parameters
-    ----------
-    node
-        Any decoded JSON value.
-    out
-        Accumulator, mutated in place.
+def _standard_renderings(value: int | float) -> set[str]:
+    """Return the numeric formats used by the report renderer.
+
+    The renderer rounds raw values, converts ratios to percentages, and converts
+    bytes to decimal or binary units. These are deterministic presentation
+    transforms of one artifact value, not arbitrary arithmetic between fields.
     """
-    if isinstance(node, str):
-        out.update(GROUPED.findall(node))
-    elif isinstance(node, dict):
-        for value in node.values():
-            _collect_strings(value, out)
-    elif isinstance(node, list):
-        for value in node:
-            _collect_strings(value, out)
+    numeric = abs(float(value))
+    renderings: set[str] = set()
+    if isinstance(value, int) or numeric.is_integer():
+        integer = int(numeric)
+        renderings.update((str(integer), f"{integer:,}"))
+
+    def add_fixed(converted: float, suffix: str = "") -> None:
+        for places in range(0, 7):
+            renderings.add(f"{converted:.{places}f}{suffix}")
+            renderings.add(f"{converted:,.{places}f}{suffix}")
+
+    add_fixed(numeric)
+    add_fixed(numeric * 100, "%")
+    for divisor in (1_000, 1_000_000, 1_000_000_000, 1024, 1024**2, 1024**3):
+        add_fixed(numeric / divisor)
+    return renderings
 
 
-def _collect_ints(node: Any, out: set[int]) -> None:
-    """Recursively collect every integer in a JSON structure.
+def _collect_renderings(node: Any, out: set[str]) -> None:
+    """Collect standard numeric renderings recursively from decoded JSON.
+
+    Measurement scripts sometimes write human-readable strings, such as a currency
+    value or a grouped row count. Exact numeric tokens in those strings are also
+    admitted.
 
     Parameters
     ----------
@@ -111,20 +182,20 @@ def _collect_ints(node: Any, out: set[int]) -> None:
     """
     if isinstance(node, bool):
         return
-    if isinstance(node, int):
-        out.add(node)
-    elif isinstance(node, float) and node.is_integer():
-        out.add(int(node))
+    if isinstance(node, str):
+        out.update(extract_numeric_tokens(node))
+    elif isinstance(node, (int, float)):
+        out.update(_standard_renderings(node))
     elif isinstance(node, dict):
         for value in node.values():
-            _collect_ints(value, out)
+            _collect_renderings(value, out)
     elif isinstance(node, list):
         for value in node:
-            _collect_ints(value, out)
+            _collect_renderings(value, out)
 
 
 def measured_renderings(repo_root: Path = REPO_ROOT) -> tuple[set[str], list[str]]:
-    """Build the set of comma-rendered integers that are traceable to an artifact.
+    """Build the numeric-rendering set available from measurement artifacts.
 
     Parameters
     ----------
@@ -134,26 +205,51 @@ def measured_renderings(repo_root: Path = REPO_ROOT) -> tuple[set[str], list[str
     Returns
     -------
     tuple of (set of str, list of str)
-        The allowed renderings, and the artifact paths that were found.
+        The numeric renderings and artifact paths that were found.
     """
-    ints: set[int] = set()
     rendered: set[str] = set()
     found: list[str] = []
     for pattern in ARTIFACT_GLOBS:
         for path in sorted(repo_root.glob(pattern)):
             found.append(str(path.relative_to(repo_root)))
             payload = json.loads(path.read_text(encoding="utf-8"))
-            _collect_ints(payload, ints)
-            _collect_strings(payload, rendered)
-    renderings = {f"{n:,}" for n in ints} | rendered
-    # A measured total also licenses its own rounded-down magnitudes in prose
-    # ("292.9 million"), but never a rounded-UP one; AC-4 greps for that
-    # separately. Only exact comma renderings are permitted here.
-    return renderings, found
+            _collect_renderings(payload, rendered)
+    return rendered, found
 
 
-def check_document(path: Path, allowed: set[str]) -> list[tuple[int, str]]:
-    """Find grouped-digit numbers in a document that are not traceable.
+def markdown_documents(repo_root: Path = REPO_ROOT) -> list[str]:
+    """Return the declared publication surface and reject Git-manifest drift."""
+    declared = list(PUBLISHED_MARKDOWN_PATHS)
+    if not (repo_root / ".git").exists():
+        return declared
+
+    git_executable = shutil.which("git")
+    if git_executable is None:
+        raise RuntimeError("git is required to inventory tracked Markdown documents")
+    result = subprocess.run(  # noqa: S603 - resolved git executable; fixed arguments
+        [git_executable, "ls-files", "*.md"],
+        cwd=repo_root,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    tracked = result.stdout.splitlines()
+    if tracked != declared:
+        missing = sorted(set(tracked) - set(declared))
+        stale = sorted(set(declared) - set(tracked))
+        raise RuntimeError(
+            "PUBLISHED_MARKDOWN_PATHS differs from tracked Markdown; "
+            f"missing declarations={missing}, stale declarations={stale}"
+        )
+    return declared
+
+
+def check_document(
+    path: Path,
+    allowed: set[str],
+    allowed_literals: dict[str, str] = ALLOWED_LITERALS,
+) -> tuple[list[tuple[int, str]], set[str]]:
+    """Find numeric tokens that are neither artifact-backed nor justified.
 
     Parameters
     ----------
@@ -164,18 +260,36 @@ def check_document(path: Path, allowed: set[str]) -> list[tuple[int, str]]:
 
     Returns
     -------
-    list of (int, str)
-        Line number and offending token for each untraceable number.
+    tuple of (list of (int, str), set of str)
+        Offending line/token pairs and justified literal tokens actually consumed.
     """
     if not path.exists():
-        return []
+        return [(0, "<missing tracked document>")], set()
     offenders: list[tuple[int, str]] = []
+    used_literals: set[str] = set()
     for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-        for token in GROUPED.findall(line):
-            if token in allowed or token in ALLOWED_LITERALS:
+        for token in extract_numeric_tokens(line):
+            if token in allowed:
                 continue
-            offenders.append((lineno, token))
-    return offenders
+            if token in allowed_literals:
+                used_literals.add(token)
+            else:
+                offenders.append((lineno, token))
+    return offenders, used_literals
+
+
+def allowed_literal_errors(
+    literals: dict[str, str],
+    used_literals: set[str],
+) -> list[str]:
+    """Return registry errors for unjustified or unused literal exceptions."""
+    errors: list[str] = []
+    for token, justification in sorted(literals.items()):
+        if not justification.strip():
+            errors.append(f"ALLOWED_LITERALS[{token!r}] has no justification")
+        if token not in used_literals:
+            errors.append(f"ALLOWED_LITERALS[{token!r}] is unused")
+    return errors
 
 
 def main() -> int:
@@ -184,7 +298,7 @@ def main() -> int:
     Returns
     -------
     int
-        0 when every grouped-digit number is traceable, 1 otherwise.
+        0 when every checked token is artifact-backed or justified, 1 otherwise.
     """
     allowed, artifacts = measured_renderings()
     if not artifacts:
@@ -192,30 +306,43 @@ def main() -> int:
         # Nothing measured yet is not a failure on a fresh clone; a README with
         # numbers and no artifacts IS, and that is caught below.
     print(
-        f"check_numbers: {len(allowed)} measured integer rendering(s) "
+        f"check_numbers: {len(allowed)} numeric rendering(s) "
         f"from {len(artifacts)} artifact(s): {', '.join(artifacts) or 'none'}"
     )
 
     failed = False
-    for relative in DOCUMENTS:
+    documents = markdown_documents()
+    used_literals: set[str] = set()
+    for relative in documents:
         path = REPO_ROOT / relative
-        offenders = check_document(path, allowed)
+        offenders, document_literals = check_document(path, allowed)
+        used_literals.update(document_literals)
         if offenders:
             failed = True
-            print(f"\nFAIL {relative}: {len(offenders)} untraceable grouped number(s)")
+            print(f"\nFAIL {relative}: {len(offenders)} untraceable numeric token(s)")
             for lineno, token in offenders:
                 print(f"  {relative}:{lineno}: {token}")
-        elif path.exists():
+        else:
             print(f"OK   {relative}")
+
+    registry_errors = allowed_literal_errors(ALLOWED_LITERALS, used_literals)
+    if registry_errors:
+        failed = True
+        print("\nFAIL ALLOWED_LITERALS:")
+        for error in registry_errors:
+            print(f"  {error}")
 
     if failed:
         print(
-            "\nEvery published number must be rendered by 06_report.py from a reports/*.json\n"
-            "artifact. If a number above is real, re-run `make count && make report` so it\n"
-            "lands in an artifact. If it cannot be re-derived, delete it — do not round it."
+            "\nEvery grouped integer, decimal, and percentage in tracked Markdown must have\n"
+            "a standard rendering in a committed JSON measurement artifact or a used,\n"
+            "justified ALLOWED_LITERALS entry. This is set membership, not field binding."
         )
         return 1
-    print("\nPASS: every grouped-digit number is traceable to a measured artifact.")
+    print(
+        f"\nPASS: checked {len(documents)} tracked Markdown document(s); every numeric token "
+        "is artifact-backed or explicitly justified."
+    )
     return 0
 
 

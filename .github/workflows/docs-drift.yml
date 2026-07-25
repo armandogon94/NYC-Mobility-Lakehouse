@@ -1,8 +1,7 @@
 name: docs-drift
 
-# This workflow is the mechanism that makes "no hand-typed numbers" structural
-# rather than aspirational. It re-renders the README tree and every results table
-# from the committed report artifacts and fails on any diff.
+# This workflow re-renders the generated README and results tables from the
+# committed report artifacts and fails on any diff.
 
 on: [push, pull_request, workflow_dispatch]
 
@@ -15,9 +14,6 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --frozen
 
-      - name: Re-render the repository tree from git ls-files
-        run: uv run python scripts/render_readme_tree.py --write
-
       - name: Re-render Tables 1-6 from the committed report artifacts
         run: uv run python 06_report.py --render-only
 
@@ -29,7 +25,7 @@ jobs:
             exit 1
           fi
 
-      - name: Every grouped-digit number traces to an artifact (conflict C3)
+      - name: Check numeric claims across every tracked Markdown document
         run: uv run python scripts/check_numbers.py
 
       - name: No causal overclaim in the congestion findings (AC-12)

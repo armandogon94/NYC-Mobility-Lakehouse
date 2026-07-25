@@ -37,14 +37,15 @@ confidence intervals
 
 ## The one rule this repository is built around
 
-**If a number cannot be traced to a JSON artifact produced by a `make` target, it does
-not appear here.**
-
-`06_report.py` is the only writer of published numbers. Everything below is rendered
-from `reports/*.json`, and `.github/workflows/docs-drift.yml` re-renders it in CI and
-**fails the build on any diff** — so a hand-edited number is a build failure, not a
-matter of good intentions. A measurement that was not taken renders as an em dash with
-a stated reason, never as a zero.
+`06_report.py` is the only writer of the generated tables. It renders them from
+`reports/*.json`, and `.github/workflows/docs-drift.yml` re-renders them in CI and
+**fails the build on any diff**. `scripts/check_numbers.py` separately scans every
+tracked Markdown document: each grouped integer, decimal, or percentage must match an
+exact or standard rendering available somewhere in the committed JSON measurement
+artifacts, or a used in-code exception with a justification. That gate is deliberately
+modest: it checks repository-wide set membership, not that a prose claim is bound to
+the correct artifact field. A measurement that was not taken renders as an em dash
+with a stated reason, never as a zero.
 
 This matters because the failure mode is common and expensive. Elsewhere in this
 portfolio a repository published an AUC of 0.964 produced by training on synthetic data
@@ -395,7 +396,9 @@ make count  SCOPE=smoke        # footer reads only -> reports/scale.json
 make all    SCOPE=smoke        # bootstrap -> ingest -> silver -> dq -> marts -> report
 make bench  SCOPE=smoke
 
-# 3. Or in Docker, which is what scripts/verify_fresh_clone.sh checks.
+# 3. Or in Docker. The fresh-clone verifier prefers this path.
+#    If Docker is unavailable it uses the host and labels the PASS as a fallback;
+#    only the Docker path checks dashboard health.
 docker compose up -d --build --wait
 docker compose exec -T lakehouse make all SCOPE=ci
 ```
@@ -654,8 +657,11 @@ months:
   can always be recomputed from the raw record.
 - **Tables are generated, never typed.** `docs-drift.yml` re-renders the README and
   `RESULTS.md` from `reports/*.json` and fails on any diff.
-- **`scripts/check_numbers.py`** asserts every grouped-digit number in the README is
-  the comma rendering of an integer found in a report artifact.
+- **`scripts/check_numbers.py`** scans every tracked Markdown file for grouped
+  integers, decimals, and percentages. A token must be an exact or standard
+  rendering available somewhere in the JSON measurement artifacts, or a used,
+  justified structural exception. This is set membership, not field-level
+  provenance.
 
 ## Testing
 

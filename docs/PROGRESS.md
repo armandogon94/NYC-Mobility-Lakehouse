@@ -1,199 +1,205 @@
 # PROGRESS — `26-nyc-mobility-lakehouse`
 
-**Status: idempotency and provenance correctness repair implemented and reviewed in the working
-tree; not committed by instruction. The task-focused suite and three static gates pass; the full
-suite is blocked by pre-existing missing benchmark evidence under `reports/`.**
+## 1. Repository state
 
-## 2026-07-25 — consecutive-rerun idempotency and provenance repair
+Baseline audited at `63f5384`; the current reproducibility repair is intentionally
+uncommitted. The audit used `git log --oneline`, `git ls-files`, `make help`,
+`cat reports/RESULTS.md`, and `cat docs/PROGRESS.md` before any edit.
 
-- Captured the required pre-fix RED failure with
-  `UV_CACHE_DIR=/private/tmp/uvcache26 uv run pytest -q
-  tests/lakehouse/test_idempotency.py::test_two_consecutive_reruns_both_write_zero_rows`:
-  the first re-run wrote zero rows, but the second failed with
-  `AssertionError: the second consecutive no-change re-run must write nothing` and `assert 3 == 0`.
-- Fixed the skip invariant: `VERIFIED` and `SKIPPED_UNCHANGED` both skip only when the expected
-  bronze partition parquet is present. A missing parquet or changed etag re-lands. The only new
-  state-machine edge is the commented `SKIPPED_UNCHANGED -> SKIPPED_UNCHANGED` self-transition.
-- `scripts/measure_incrementality.py` now records two consecutive no-change re-runs separately, and
-  `06_report.py` refuses an incrementality artifact that does not prove both zero-write operations.
-- Chose provenance option (a): `git_dirty` inspects measurement source/config/dependency/fixture
-  inputs, not generated outputs. The three regenerated tracked Markdown paths are shared by their
-  writers and the provenance filter through `lakehouse/publication.py`.
-- No file under `reports/` was modified, and no command wrote to `data/lake/`.
-- The task-focused regression suite passes:
-  `UV_CACHE_DIR=/private/tmp/uvcache26 uv run pytest -q
-  tests/lakehouse/test_idempotency.py tests/ingestion/test_manifest.py
-  tests/test_publication_hygiene.py tests/test_orchestration_sensors.py`.
-- Final gates: `ruff check` passes; `ruff format --check` reports `87 files already formatted`;
-  strict MyPy reports `Success: no issues found in 36 source files`.
-- **BLOCKED — pre-existing full-suite evidence failure:** `uv run pytest -q` has only three
-  failures, all in `tests/bench/test_raw_trials_audit.py`. The tracked
-  `reports/benchmarks/summary.json` names
-  `reports/benchmarks/raw/trials_20260725T064742Z-e6dfad3e.jsonl`, but that raw file is absent and
-  the summary has neither `raw_trials_sha256` nor `raw_trials_line_count`. Repairing that baseline
-  requires restoring/regenerating files under `reports/`, which this task expressly forbids. No
-  assertion was weakened.
-- **Known stale artifacts by instruction:** `reports/incrementality.json` and its rendered Table 5
-  still describe the prior one-rerun measurement until the owner re-runs the measurement. The
-  committed diagram SVGs were not regenerated because browser use was prohibited; the authoritative
-  Mermaid sources and inline documentation are current.
-- **NEXT ACTION:** the owner restores the missing benchmark raw-trial evidence (or regenerates the
-  smoke benchmark with `UV_CACHE_DIR=/private/tmp/uvcache26 make bench SCOPE=smoke`) and re-runs
-  `UV_CACHE_DIR=/private/tmp/uvcache26 uv run pytest -q`.
+Verified locally in this repair:
 
-## 2026-07-25 — measurement-integrity repair
+- the full offline pytest suite, lint, format, and strict type gates;
+- `06_report.py --render-only` from the committed JSON artifacts, with unchanged
+  protected document hashes;
+- the repository-wide Markdown number gate.
 
-- Fixed publication contracts for no-op silver builds, partially measured incrementality rows,
-  dbt-child RSS, cumulative benchmark-process RSS, raw-trial audit metadata, dirty-tree provenance,
-  benchmark trial run IDs, and the June-only congestion-charge analysis.
-- Captured a real RED failure before implementation:
-  `UV_CACHE_DIR=/private/tmp/uvcache26 uv run pytest -q tests/test_publication_hygiene.py
-  tests/bench/test_raw_trials_audit.py tests/bench/test_harness_provenance.py` failed during
-  collection because the new raw-trial audit module did not exist.
-- The same focused command passes after implementation. The final five repository gates are recorded
-  in the task handoff.
-- Hand-edited `reports/incrementality.json` only to apply the new status/null schema without changing
-  measured values. Hand-edited `reports/benchmarks/summary.json` only to add raw-trial audit metadata,
-  identify the trials run, and mark the recorded working tree dirty; measured statistics are
-  unchanged. `reports/silver_build.json` was not edited.
-- The authoritative Mermaid source for the benchmark RSS label is updated. Its committed SVG remains
-  stale because the exporter could not launch Chromium in this restricted environment. Regenerate it
-  with `./scripts/export_diagrams.sh` when browser-based export is available.
-- **Known stale artifacts:** all generated JSON reports need regeneration because `run_meta` now
-  records `git_dirty`; the measurement generators with additional schema changes are especially
-  stale. Do not run lake-writing stages until the external orchestrator is ready to inspect them.
-- **NEXT ACTION:** let the orchestrator run the exact regeneration commands in the task handoff,
-  beginning with the forced smoke silver build, then render the report and export diagrams.
+Implemented paths in tracked code:
 
-The slice checklist below is the original scaffold and is not an accurate live status record.
+- the offline `SCOPE=ci` pipeline path, the remote footer-count path, bronze landing,
+  silver conformance, the data-quality fact table, dbt marts, the local benchmark
+  harness, ablations, report rendering, dashboard code, and Dagster wrappers.
 
-This file is the **resume point**. On resuming a session: run `git log --oneline -15`, read this file,
-re-read [`AGENT-BRIEF.md`](AGENT-BRIEF.md), then continue from the first unticked slice. Before
-re-ingesting anything, query `meta._ingest_manifest` — the manifest, not memory, is the source of
-truth for what has landed.
+Committed prior-run measurement evidence covers the lake/build/findings at
+`SCOPE=smoke`, the remote row count at `SCOPE=dev`, and the benchmark sweep at
+`SCOPE=smoke`.
 
-Tick a box only when its **VERIFY** block in `AGENT-BRIEF.md` §5 has actually been run and passed.
-Commit after each slice and tag the boundary (`slice-0`, `slice-1`, …).
+Final local gates after this repair:
 
----
+- `UV_CACHE_DIR=/private/tmp/uvcache26 uv run ruff check .` →
+  `All checks passed!`
+- `UV_CACHE_DIR=/private/tmp/uvcache26 uv run ruff format --check .` →
+  `88 files already formatted`
+- `UV_CACHE_DIR=/private/tmp/uvcache26 uv run pytest -q` → completed at
+  `[100%]` with exit status 0.
+- `UV_CACHE_DIR=/private/tmp/uvcache26 uv run mypy --strict cfg ingestion lakehouse dq bench`
+  → `Success: no issues found in 36 source files`
+- `UV_CACHE_DIR=/private/tmp/uvcache26 uv run python scripts/check_numbers.py`
+  → `PASS: checked 21 tracked Markdown document(s); every numeric token is
+  artifact-backed or explicitly justified.`
 
-## Slice 0 — Skeleton, and `make count` prints a real nine-figure number *(4–6 h)*
+What does not have completed evidence:
 
-- [ ] `pyproject.toml` finalised → `uv lock` → **`uv.lock` committed**; `uv lock --check` exits 0
-- [ ] `.python-version` (3.12), `.dockerignore`, `.env.example`, `.pre-commit-config.yaml`, `Makefile`
-- [ ] `cfg/schema.py` (Pydantic) + `cfg/scope_{ci,smoke,dev,full}.yaml` + `cfg/sources.yaml`
-- [ ] `.github/workflows/ci.yml` **green on an empty test suite before any feature code exists**
-- [ ] `ingestion/urls.py`, `ingestion/probe.py`, `lakehouse/session.py`, `00_bootstrap.py`, `scripts/verify_urls.py`
-- [ ] `tests/test_config.py`, `tests/ingestion/test_urls.py` (no globs, zero-padded months, correct host)
-- [ ] **DEMO 1** `make count SCOPE=dev` → `292,903,661` rows across 36 files, writes `reports/scale.json`
-- [ ] **DEMO 2** `make count SCOPE=full` → 159 files, writes the measured total (whatever it is)
-- [ ] VERIFY passed
+- the `SCOPE=full` count/backfill/build has never run;
+- `remote_httpfs` has no published benchmark trial;
+- Slice 7 has wrapper code but no recorded Dagster partition-backfill demonstration;
+- the revised fresh-clone verifier has passed shell parsing but was not executed
+  end-to-end in this repair because it needs Docker or a host dependency sync and
+  creates a lake in its throwaway clone;
+- `docs/diagrams/partition-pruning.mmd` is synced to the current A1 result, but its
+  exported SVG was not regenerated because browser use was prohibited.
 
-## Slice 1 — Bronze landing: manifest-driven, resumable, idempotent *(8–10 h)*
+## 2. Slice status
 
-- [ ] `sql/ddl/001_create_schemas.sql`, `002_create_meta_tables.sql`
-- [ ] `ingestion/manifest.py` — DISCOVERED → CLAIMED → LANDED → VERIFIED / FAILED / SKIPPED_UNCHANGED
-- [ ] `ingestion/landing.py` — `.tmp` + atomic `os.replace`, hive paths, `HTTP_SLEEP_S`, `MAX_FILES_PER_RUN`
-- [ ] `ingestion/retry.py` — 919-byte CloudFront 403 WAF body classified `RETRY_LATER`, not `FATAL`
-- [ ] `01_ingest_bronze.py --scope --services --months --dry-run --force`
-- [ ] **DEMO** Ctrl-C mid-file → resume → zero `.tmp` files left → both consecutive no-change re-runs write 0 rows; missing parquet re-lands
-- [ ] `tests/ingestion/test_manifest.py`, `test_retry.py`, `tests/lakehouse/test_idempotency.py` ★
-- [ ] VERIFY passed
+The tracked brief defines ten numbered slices, 0 through 9; it does not define 79
+slices. The interrupted implementation left Slices 7 and 8 partial, and Slice 9
+never started.
 
-## Slice 2 — Silver: the unified schema contract across three drifting services *(6–8 h)*
+| Slice | Status | Verified repository evidence |
+|---|---|---|
+| 0 — configuration and remote count | **Partial against the original VERIFY block** | Implemented in `f7f0cd2` and corrected in `e6359f1`; `SCOPE=dev` was measured, but the required `SCOPE=full` count was not run. |
+| 1 — bronze landing | **Done at the published smoke scope** | Implemented in `9e45b1e`; consecutive-rerun idempotency was repaired in `128cf36`, and the current incrementality artifact records both no-change reruns. |
+| 2 — silver contract | **Done at the published smoke scope** | Implemented in `9e45b1e`; the current forced-build artifact is from `128cf36`. |
+| 3 — DQ fact table | **Done at the published smoke scope** | Implemented in `9e45b1e`; threshold change isolated in `0613c2c`; current DQ artifact is from `128cf36`. |
+| 4 — dbt marts | **Done at the published smoke scope** | Implemented in `fd8cd8f`; dependency and path fixes are in `d789eec` and `e1980c0`; current artifact is from `128cf36`. The congestion result is descriptive because the lake has no pre-period. |
+| 5 — benchmark harness | **Done for three local backends** | Implemented in `24b875d`; raw published observations added in `c46e7f2`; `remote_httpfs` remains excluded. |
+| 6 — ablations | **Done at the published smoke scope** | Implemented in `24b875d`; the remeasured summary and generated results are in `63f5384`. |
+| 7 — Dagster orchestration | **Partial** | Wrapper modules landed in WIP commit `8694681`; no tracked Dagster backfill screenshot or completed VERIFY evidence exists. |
+| 8 — read path, reports, diagrams, full run | **Partial** | Read path/verifier in `2ee094f`; diagrams/docs in `d429605`; remediation in the five commits after `8694681`. The full run and an end-to-end fresh-clone verifier run are missing. |
+| 9 — optional NL-to-SQL | **Not started** | ADR-0008 records the deliberate decision not to add it before the lakehouse work is complete. |
 
-- [ ] `lakehouse/conform/unified.py` — `UNIFIED_TRIP_SCHEMA`, frozen, 16 columns
-- [ ] `conform/yellow.py`, `green.py`, `fhvhv.py` — all three drift axes handled by name
-- [ ] `lakehouse/layout.py` (pathlib only), `lakehouse/bronze.py`, `lakehouse/silver.py`
-- [ ] `02_build_silver.py` — reads bronze parquet ONLY, never re-fetches remote
-- [ ] **DEMO** one query UNIONs all three services; a 2024-month and a 2025-month conform identically
-- [ ] `tests/lakehouse/test_conform.py` ★, `test_schema_drift.py` ★ (injected column fails LOUDLY, by name)
-- [ ] VERIFY passed
+## 3. Commit ledger
 
-## Slice 3 — Data-quality fact table + published scorecard *(8–10 h)*
+| Commit | What changed |
+|---|---|
+| `1fe2b6e` | Scaffolded the specification, placeholder README, licence, and dependency pins. |
+| `f7f0cd2` | Added Slice 0 configuration, remote counting, bootstrap/session code, CI skeleton, tests, and initial scale evidence. |
+| `e6359f1` | Added per-scope scale artifacts and the measured `SCOPE=dev` count. |
+| `9e45b1e` | Added bronze landing, manifest/retry logic, silver conformance, DQ engine/report, and their tests. |
+| `0613c2c` | Raised the `dropoff_after_pickup` threshold after measuring the observed distribution. |
+| `fd8cd8f` | Added dbt marts, the accounting invariant, benchmark statistics primitives, and architecture tests. |
+| `24b875d` | Added the benchmark harness, six ablations, report renderer, ADRs, and first generated README/results. |
+| `2ee094f` | Added the Streamlit read path, Docker files, committed sample, and initial fresh-clone verifier. |
+| `d789eec` | Made the marts path run `dbt deps` when packages are absent. |
+| `e1980c0` | Resolved relative lake/report paths against the repository root. |
+| `d429605` | Added architecture/methodology docs, Mermaid sources/exports, and generated figures. |
+| `8694681` | Preserved interrupted WIP: Dagster wrappers, dashboard screenshots, data docs, and changelog. |
+| `e8c1d00` | Added `DATA_NOTICE.md`, corrected sample metadata, and removed unverifiable data claims. |
+| `c925d4a` | Repaired measurement integrity for no-op builds, RSS attribution, raw-trial metadata, provenance, and congestion wording. |
+| `128cf36` | Fixed second-rerun idempotency and centralized publication/provenance path handling. |
+| `c46e7f2` | Committed the published benchmark observations and tied the summary to their line count and checksum. |
+| `63f5384` | Remeasured the committed reports and regenerated the published results after the integrity repairs. |
 
-- [ ] `cfg/dq_rules.yaml` — all 14 rules; disclose the post-hoc `dropoff_after_pickup` change in `0613c2c`
-- [ ] `dq/rules.py` — 14 pure predicates, zero I/O
-- [ ] `dq/severity.py`, `dq/engine.py` → `gold.fct_data_quality`, `dq/report.py`
-- [ ] `03_data_quality.py` + `reports/DATA-QUALITY.md`
-- [ ] **DEMO** nonzero measured fail rate for `pickup_ts_in_file_month` (the 2007/2008/2009 timestamps)
-- [ ] Accounting invariant asserted: `count(fct_trip) + count(quarantine_trip) == count(silver)`
-- [ ] `tests/dq/test_rules.py` (50-row hand-labelled fixture), `test_engine.py` (severity gating)
-- [ ] VERIFY passed
+## 4. Decisions
 
-## Slice 4 — dbt marts + the first real business answer *(10–12 h)*
+| ADR | Decision and reason |
+|---|---|
+| [ADR-0001](adr/0001-duckdb-remote-parquet-over-bulk-download.md) | Query remote Parquet first and land only deliberate partitions, avoiding an unnecessary bulk source copy. |
+| [ADR-0002](adr/0002-data-provenance-and-redistribution.md) | Commit only the attributed sample and zone seed; keep the derived lake ignored so it cannot become a stale second source. |
+| [ADR-0003](adr/0003-cloudfront-waf-rate-limit-mitigation.md) | Use bounded, rate-shaped, resumable landing because CloudFront can enter a WAF penalty state. |
+| [ADR-0004](adr/0004-medallion-boundaries-and-unified-schema.md) | Keep bronze byte-faithful, make silver the sole conformed shape, and fail unknown schema drift by name. |
+| [ADR-0005](adr/0005-dagster-as-a-thin-wrapper-not-the-core.md) | Keep correctness in the manifest/CLI packages so Dagster remains removable orchestration. |
+| [ADR-0006](adr/0006-dbt-core-pinned-below-1.12-for-dagster-dbt.md) | Pin the compatible dbt/Dagster set rather than widening a dependency constraint silently. |
+| [ADR-0007](adr/0007-benchmarks-run-on-host-not-in-docker.md) | Publish host-native storage timings because Docker Desktop changes the I/O path being measured. |
+| [ADR-0008](adr/0008-no-llm-component-and-why.md) | Do not add an LLM component that would dilute the data-engineering thesis without a proper evaluation. |
+| [ADR-0009](adr/0009-root-file-budget.md) | Exempt numbered pipeline entrypoints from the root budget, keep one PRAGMA writer, and state the limits of numeric set-membership checking. |
+| [ADR-0010](adr/0010-layering-exemption-for-the-cli-composition-root.md) | Permit the single CLI composition root to wire ingestion while preserving the package layering rule elsewhere. |
 
-- [ ] dbt project: `dbt_project.yml`, `profiles.yml` (ci|dev|full), `packages.yml`, `seeds/taxi_zones.csv`
-- [ ] staging → intermediate → marts; `fct_trip` **incremental**, month-partitioned, deterministic `unique_key`
-- [ ] the five marts + `schema.yml` tests on every model + the two singular tests
-- [ ] `macros/hive_external.sql`, `macros/assert_row_count_stable.sql`, `04_build_marts.py`
-- [ ] **DEMO** `make marts SCOPE=dev && dbt test` green; CBD pre/post table answered out loud
-- [ ] **The non-causality statement is written in the same breath as the number** — not deferred
-- [ ] `tests/dbt/test_marts.py` ★ parity vs an independent Polars computation
-- [ ] VERIFY passed
+## 5. BLOCKED
 
-## Slice 5 — Benchmark harness: three published backends × ten queries *(8–10 h)*
+These items were blocked in this repair by the explicit no-report-regeneration,
+no-lake-write, no-browser, and no-full-verifier constraints.
 
-- [ ] `bench/queries/q1..q10.sql`, `bench/backends.py`, `bench/profile.py`
-- [ ] `bench/harness.py` — 2 warmups + 7 repeats, cold/warm, wall_ms + bytes_read + peak RSS + rows_out
-- [ ] append-only JSONL into `reports/benchmarks/raw/`; `bench/stats.py` (p50/p95 + bootstrap 95 % CI)
-- [ ] `05_benchmark.py` — detects `/.dockerenv`, warns loudly, tags `environment=container`
-- [ ] `docs/benchmark-methodology.md` — cold-cache semantics verbatim + uncontrolled confounders listed
-- [ ] **DEMO** README Table 2 fully populated at `SCOPE=dev`, including a real `Bytes read` column
-- [ ] `tests/bench/test_stats.py`
-- [ ] VERIFY passed (≥ 7 repeats per cell; `bytes_read` non-null everywhere)
+1. **Docker fresh-clone proof.** After reviewing and committing this repair so the
+   clone contains it, run:
 
-## Slice 6 — Six ablations, and the honest verdicts *(6–8 h)*
+   ```bash
+   UV_CACHE_DIR=/private/tmp/uvcache26 USE_DOCKER=1 ./scripts/verify_fresh_clone.sh
+   ```
 
-- [ ] `bench/ablations.py` — A1 pruning · A2 codec · A3 row-group · A4 sort · A5 projection · A6 threads
-- [ ] Verdicts derived **mechanically** from the bootstrap CI. Cleanup in a `finally` block.
-- [ ] Ablations run at `SCOPE=dev` **only** — never `full` (disk is the binding constraint)
-- [ ] **DEMO** README Table 3 with **≥ 1 NULL verdict written up as a finding**, mechanism explained
-- [ ] If all six WIN: the README says so explicitly and describes the re-verification performed
-- [ ] VERIFY passed
+2. **Host-fallback fresh-clone proof and its deliberately limited PASS.** After
+   reviewing and committing this repair, run:
 
-## Slice 7 — Dagster: partitioned incremental orchestration and real backfills *(8–10 h)*
+   ```bash
+   UV_CACHE_DIR=/private/tmp/uvcache26 USE_DOCKER=0 ./scripts/verify_fresh_clone.sh
+   ```
 
-- [ ] `orchestration/partitions.py` — MultiPartitions (Monthly × service)
-- [ ] `assets_ingest.py`, `assets_dq.py` (`@asset_check` per rule), `assets_dbt.py` (`@dbt_assets`)
-- [ ] `sensors.py` (monthly, etag-aware), `resources.py`, `definitions.py`
-- [ ] Webserver on **`-p 3261`** — never the forbidden default `3000`
-- [ ] **DEMO** single `(fhvhv, 2025-03)` backfill; unrelated partitions untouched; screenshot it
-- [ ] **DEMO** delete `orchestration/` → `make all SCOPE=smoke` still works
-- [ ] `tests/test_architecture.py` ★ (import graph + orchestration-is-optional + no `pl.read_parquet` on lake)
-- [ ] VERIFY passed
+3. **Scale provenance repair.** This rewrites `reports/scale.json` and
+   `reports/scale_dev.json`, so it was prohibited in this task. Run:
 
-## Slice 8 — Read path, reports, diagrams, and the `full` run *(8–10 h)*
+   ```bash
+   UV_CACHE_DIR=/private/tmp/uvcache26 make count SCOPE=dev
+   ```
 
-- [ ] `dashboard/app.py` + three components, read-only connection, port `3260`, imports nothing from write path
-- [ ] All six diagrams as `docs/diagrams/*.mmd` **and** exported `.svg`, both committed
-- [ ] All nine ADRs written (0001–0009, including 0009 for the §0.3 conflict resolutions)
-- [ ] `06_report.py` — the ONLY writer of published numbers; `docs-drift.yml` green
-- [ ] `scripts/render_readme_tree.py`, `scripts/check_numbers.py`, `scripts/capture_screenshots.py`
-- [ ] `scripts/verify_fresh_clone.sh` committed, executable, wired into CI
-- [ ] Screenshots captured (congestion tab **with its caveat visible**, service mix, Dagster backfill, `make count`)
-- [ ] **`full` scope executed end-to-end** — 3–4 sessions × ~40 files, `HTTP_SLEEP_S=5`, `REMOTE_THREADS=1`
-- [ ] Measured total published verbatim from `reports/scale.json`; no rounding
-- [ ] README rewritten per AGENT-BRIEF §7; `reports/RESULTS.md` with a `What did NOT work` section (≥ 2 entries)
-- [ ] **DEMO** fresh clone → `docker compose up --build && make all SCOPE=smoke` green in < 10 min
-- [ ] VERIFY passed (all five A4 checks, output pasted)
+4. **Partition-pruning SVG sync.** The Mermaid source is current; browser-based
+   export was prohibited. Run:
 
-## Slice 9 — OPTIONAL, HARD-GATED: NL → SQL over the marts *(6–8 h)*
+   ```bash
+   ./scripts/export_diagrams.sh
+   ```
 
-**Do not start until Slices 0–8 are complete and measured.** If skipped, `docs/adr/0008` stands.
+5. **Full scope.** Check disk, measure, then resume the bounded ingest command until
+   the manifest reports the whole configured scope landed before building downstream:
 
-- [ ] 30-question eval set with gold SQL over the five marts
-- [ ] Deterministic keyword-template baseline (the floor)
-- [ ] Execution-accuracy scoring (result-set equality, not string match)
-- [ ] Table 7 with p50 **and** p95 end-to-end latency, tokens from API usage fields, USD/100q, total USD
-- [ ] If it does not beat the baseline beyond binomial noise at n=30, **that is the published result**
+   ```bash
+   UV_CACHE_DIR=/private/tmp/uvcache26 make guard-full-disk
+   UV_CACHE_DIR=/private/tmp/uvcache26 make count SCOPE=full
+   UV_CACHE_DIR=/private/tmp/uvcache26 make ingest SCOPE=full MAX_FILES_PER_RUN=40 HTTP_SLEEP_S=5
+   UV_CACHE_DIR=/private/tmp/uvcache26 make silver SCOPE=full
+   UV_CACHE_DIR=/private/tmp/uvcache26 make dq SCOPE=full
+   UV_CACHE_DIR=/private/tmp/uvcache26 make marts SCOPE=full
+   UV_CACHE_DIR=/private/tmp/uvcache26 make report SCOPE=full
+   ```
 
----
+## 6. Known issues and unverified behavior
 
-## Blocked / retried three times — write it down here, move on, come back
+- `remote_httpfs` is implemented in `bench/backends.py` but absent from the
+  published sweep. The owner reports that one upstream trial can take minutes
+  against the CloudFront WAF; no raw remote trial exists in the committed evidence,
+  so this repair did not independently verify a duration.
+- `reports/scale.json` lacks `run_meta.git_dirty`; its byte-identical per-scope copy
+  `reports/scale_dev.json` does too. The generated report therefore labels the
+  published remote-count provenance as “working-tree state not recorded —
+  reproducibility unverified.”
+- The congestion-charge analysis observes June 2025 only, entirely after the charge
+  took effect. It has no observed pre-period, control group, or causal estimate.
+- The `SCOPE=full` window has not been counted or built. No full-scope row count,
+  footprint, duration, memory peak, DQ rate, mart result, or benchmark is published.
+- The revised `scripts/verify_fresh_clone.sh` was checked with `bash -n` only. Neither
+  its Docker path nor host fallback was executed end-to-end in this repair.
+- `docs/diagrams/partition-pruning.svg` still contains the pre-remeasurement A1
+  result. The `.mmd` source and `docs/architecture.md` are current; export remains
+  blocked above.
+- The numeric gate now covers every tracked Markdown file and more numeric formats,
+  but it still accepts a rendering found anywhere in the artifact set. It does not
+  bind one prose claim to one artifact field.
 
-*(empty)*
+## 7. Measured evidence register
 
-## Deviations from the brief, with the ADR that records them
+All values below were read from the committed `reports/*.json` files in this
+session. The JSON remains authoritative; Tables 1–6 in
+[`reports/RESULTS.md`](../reports/RESULTS.md) and the scorecard in
+[`reports/DATA-QUALITY.md`](../reports/DATA-QUALITY.md) are generated views.
 
-*(empty)*
+| Artifact | Verified measured contents | Config and regeneration command |
+|---|---|---|
+| `reports/scale.json` and byte-identical `scale_dev.json` | `dev`; 36 files; 292,903,661 rows: yellow 48,722,602, green 591,375, fhvhv 243,589,684; 6,803,726,928 source bytes; 211.469 s; 0.0662 GB peak RSS. | `cfg/scope_dev.yaml`; `UV_CACHE_DIR=/private/tmp/uvcache26 make count SCOPE=dev` |
+| `reports/ancient_timestamps_yellow_2025.json` | 12 files and 48,722,602 rows scanned; 29 out-of-year rows; 0.000060%; 204.4 s; 0.3178 GB peak RSS. Offending month counts: 2007-12: 1, 2008-12: 1, 2009-01: 6, 2024-12: 21. | yellow, year 2025, remote thread 1; `UV_CACHE_DIR=/private/tmp/uvcache26 uv run python scripts/probe_ancient_timestamps.py --service yellow --year 2025` |
+| `reports/silver_build.json` | `smoke`; 3 partitions; 24,240,359 rows; 913,091,569 bytes; 7.862 s; 3.326 GB peak RSS. Per service: yellow 4,322,960, green 49,390, fhvhv 19,868,009 rows. | `cfg/scope_smoke.yaml`; `UV_CACHE_DIR=/private/tmp/uvcache26 uv run python 02_build_silver.py --scope smoke --force` |
+| `reports/dq_summary.json` | `smoke`; 3 partitions; 14 rules; 24,240,359 rows checked; 68,933 quarantined; 0.2844%; 2.037 s; 2.3195 GB peak RSS. All 14 per-rule checked/failed/rate/threshold values are rendered in RESULTS Table 4 and DATA-QUALITY. | `cfg/scope_smoke.yaml` + `cfg/dq_rules.yaml`; `UV_CACHE_DIR=/private/tmp/uvcache26 make dq SCOPE=smoke` |
+| `reports/marts_build.json` | `smoke`; 24,171,426 clean fact rows + 68,933 quarantined = 24,240,359 silver rows; invariant true; 20.159 s; dbt child peak RSS 6.8227 GB. Mart rows: dim_date 30, dim_zone 265, congestion 41, driver economics 6, OD matrix 389,214, service mix 3, zone-hour demand 87,313. | `cfg/scope_smoke.yaml`, dbt target `dev`; `UV_CACHE_DIR=/private/tmp/uvcache26 make marts SCOPE=smoke` |
+| `reports/lake_size.json` | bronze 569,934,669 bytes / 0.5308 GB / 3 partitions; silver 913,091,569 / 0.8504 GB / 3; catalogue 5,241,843,712 / 4.8818 GB; total 6,724,869,950 / 6.263 GB. Exact relation row counts are retained under `catalogue_relations`. | current smoke lake; `UV_CACHE_DIR=/private/tmp/uvcache26 make lake-size` |
+| `reports/incrementality.json` | initial recorded build 3 partitions / 24,240,359 rows; rerun 1 wrote 0 rows in 0.989 s at 0.1499 GB; rerun 2 wrote 0 rows in 0.679 s at 0.1499 GB; both skipped all 3 partitions; 0 orphan `.tmp` files. Initial wall/RSS fields are explicitly unmeasured. | `cfg/scope_smoke.yaml`; `UV_CACHE_DIR=/private/tmp/uvcache26 uv run python scripts/measure_incrementality.py --scope smoke` |
+| `reports/findings.json` | 6 caveated findings: busiest zone 550,537 trips; busiest/quietest hours 1,433,175 / 349,796, delta 1,083,379 and 309.72%; CBD fee share 9,772,321 of 24,171,426 or 40.43%; charged/uncharged fares $43.67 / $26.99, delta $16.68 or 61.78%; collected fee $12,312,335.75; driver share 61.63% over 19,868,009 fhvhv trips. | `cfg/scope_smoke.yaml`; `UV_CACHE_DIR=/private/tmp/uvcache26 uv run python scripts/measure_findings.py --scope smoke` |
+| `reports/benchmarks/summary.json` | `smoke`; 60 backend/query/mode cells, each with 7 recorded repeats after 2 warmups; 17 ablation rows; 9 WIN and 2 REGRESSION verdicts; 83.75 s benchmark wall time; 3.0303 GB cumulative process high-water after the run. All cell p50/p95/bytes/RSS values are in RESULTS Table 2; every ablation median/delta/CI/size/verdict is in Table 3. Raw evidence: 539 lines with the checksum recorded in the artifact. | `cfg/scope_smoke.yaml` + `cfg/bench.yaml`, seed 1337; `UV_CACHE_DIR=/private/tmp/uvcache26 make bench SCOPE=smoke` and `UV_CACHE_DIR=/private/tmp/uvcache26 make ablations SCOPE=smoke` |
+
+## 8. NEXT ACTION
+
+Review this uncommitted repair. If accepted, commit it locally without pushing, then
+run the strict Docker proof from that clean tree:
+
+```bash
+UV_CACHE_DIR=/private/tmp/uvcache26 USE_DOCKER=1 ./scripts/verify_fresh_clone.sh
+```
+
+If it passes, regenerate and review the still-stale partition-pruning SVG before
+starting the full-scope work.

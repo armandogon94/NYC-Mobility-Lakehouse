@@ -15,6 +15,10 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="$(mktemp -d)"
 USE_DOCKER="${USE_DOCKER:-auto}"
+COMPOSE_PROJECT_NAME="nyc-lakehouse-verify-$$"
+export COMPOSE_PROJECT_NAME
+MODE="host"
+HOST_FALLBACK_REASON=""
 
 cleanup() {
   cd /
@@ -31,6 +35,33 @@ step() { printf '\n==> %s\n' "$*"; }
 step "Cloning committed HEAD into $WORK"
 git clone --quiet "$REPO_ROOT" "$WORK/clone"
 cd "$WORK/clone"
+PREEXISTING_FILES="$WORK/files-present-after-clone.txt"
+find . -type f -not -path './.git/*' -print | LC_ALL=C sort > "$PREEXISTING_FILES"
+
+assert_not_preexisting() {
+  local path="$1"
+  if grep -Fqx "./$path" "$PREEXISTING_FILES"; then
+    fail "$path was already present immediately after clone; it cannot prove regeneration"
+  fi
+}
+
+assert_new_artifact() {
+  local path="$1"
+  assert_not_preexisting "$path"
+  if [ "$MODE" = "docker" ]; then
+    docker compose exec -T lakehouse test -s "$path" || fail "$path was not regenerated"
+  else
+    test -s "$path" || fail "$path was not regenerated"
+  fi
+}
+
+run_python() {
+  if [ "$MODE" = "docker" ]; then
+    docker compose exec -T lakehouse python "$@"
+  else
+    uv run python "$@"
+  fi
+}
 
 step "Asserting nothing untracked is required"
 test -f uv.lock                      || fail "uv.lock is not committed; the build is not reproducible"
@@ -48,49 +79,56 @@ step "Running the documented quickstart"
 #     If they need improving, fix the README and copy the fixed version back here.
 # ---------------------------------------------------------------------------
 cp .env.example .env
-RUNNER=""
-if command -v docker >/dev/null 2>&1 && [ "$USE_DOCKER" != "0" ] && docker info >/dev/null 2>&1; then
-  # Try the container path first, but do NOT fail the whole verification because the
-  # local Docker install is broken: a missing credential helper or an unreachable
-  # registry is an environment problem, not a defect in this repository. If the build
-  # cannot run, say so loudly and verify the SAME quickstart on the host, which is
-  # what the CI docker job exists to cover separately.
+if [ "$USE_DOCKER" = "0" ]; then
+  HOST_FALLBACK_REASON="Docker explicitly disabled with USE_DOCKER=0"
+elif ! command -v docker >/dev/null 2>&1; then
+  HOST_FALLBACK_REASON="Docker CLI unavailable"
+elif ! docker info >/dev/null 2>&1; then
+  HOST_FALLBACK_REASON="Docker daemon unavailable"
+else
   if docker compose up -d --build --wait; then
     COMPOSE_UP=1
+    MODE="docker"
     docker compose exec -T lakehouse make all SCOPE=ci
-    RUNNER="docker compose exec -T lakehouse"
   else
-    echo
-    echo "    WARNING: docker compose up --build FAILED on this machine."
-    echo "    Falling back to the host path and verifying the identical quickstart."
-    echo "    The container path is covered by the 'docker' job in .github/workflows/ci.yml."
-    echo
+    HOST_FALLBACK_REASON="docker compose build/start failed"
     (docker compose down -v >/dev/null 2>&1) || true
   fi
 fi
-if [ -z "$RUNNER" ]; then
-  echo "    running the documented quickstart on the host"
+
+if [ "$MODE" = "host" ]; then
+  if [ "$USE_DOCKER" = "1" ]; then
+    fail "$HOST_FALLBACK_REASON and USE_DOCKER=1 requires the Docker path"
+  fi
+  echo
+  echo "    WARNING: $HOST_FALLBACK_REASON."
+  echo "    Running the offline pipeline on the host instead."
+  echo "    This fallback does NOT check dashboard health."
+  echo
   uv sync --frozen --all-extras
   make all SCOPE=ci
 fi
 # ---------------------------------------------------------------------------
 
-step "Asserting the pipeline produced the artifacts the README claims"
-if [ -n "$RUNNER" ]; then
-  $RUNNER test -s reports/scale.json      || fail "no reports/scale.json"
-  $RUNNER test -s reports/DATA-QUALITY.md || fail "no DQ scorecard"
-  $RUNNER python -c \
-    "import json,sys; d=json.load(open('reports/scale.json')); sys.exit(0 if d['total_rows']>0 else 1)" \
-    || fail "scale.json has no measured rows"
-else
-  test -s reports/scale.json      || fail "no reports/scale.json"
-  test -s reports/DATA-QUALITY.md || fail "no DQ scorecard"
-  uv run python -c \
-    "import json,sys; d=json.load(open('reports/scale.json')); sys.exit(0 if d['total_rows']>0 else 1)" \
-    || fail "scale.json has no measured rows"
-fi
+step "Asserting the pipeline regenerated artifacts absent from the clone"
+GENERATED_ARTIFACTS=(
+  "data/lake/nyc.duckdb"
+  "data/lake/bronze/service=yellow/year=2025/month=06/part-0.parquet"
+  "data/lake/bronze/service=green/year=2025/month=06/part-0.parquet"
+  "data/lake/bronze/service=fhvhv/year=2025/month=06/part-0.parquet"
+  "data/lake/silver/service=yellow/year=2025/month=06/part-0.parquet"
+  "data/lake/silver/service=green/year=2025/month=06/part-0.parquet"
+  "data/lake/silver/service=fhvhv/year=2025/month=06/part-0.parquet"
+)
+for artifact in "${GENERATED_ARTIFACTS[@]}"; do
+  assert_new_artifact "$artifact"
+done
 
-if [ "${COMPOSE_UP:-0}" = "1" ]; then
+run_python -c \
+  "import duckdb; con=duckdb.connect('data/lake/nyc.duckdb', read_only=True); bronze=con.execute(\"select count(*) from read_parquet('data/lake/bronze/**/*.parquet', union_by_name=true)\").fetchone()[0]; silver=con.execute(\"select count(*) from read_parquet('data/lake/silver/**/*.parquet', union_by_name=true)\").fetchone()[0]; clean=con.execute('select count(*) from gold.fct_trip').fetchone()[0]; quarantine=con.execute('select count(*) from gold.quarantine_trip').fetchone()[0]; assert bronze > 0 and bronze == silver == clean + quarantine, (bronze, silver, clean, quarantine); con.close()" \
+  || fail "fresh bronze/silver/gold row accounting failed"
+
+if [ "$MODE" = "docker" ]; then
   step "Asserting the dashboard responds on this repo's assigned port (3260)"
   for i in $(seq 1 40); do
     if curl -fsS "http://localhost:3260/_stcore/health" >/dev/null 2>&1; then
@@ -105,15 +143,15 @@ if [ "${COMPOSE_UP:-0}" = "1" ]; then
 fi
 
 step "Running the test suite as documented"
-if [ -n "$RUNNER" ]; then
-  $RUNNER uv run pytest -q
+if [ "$MODE" = "docker" ]; then
+  docker compose exec -T lakehouse uv run pytest -q
 else
   uv run pytest -q
 fi
 
 step "Confirming no published number was hand-typed"
-if [ -n "$RUNNER" ]; then
-  $RUNNER uv run python scripts/check_numbers.py
+if [ "$MODE" = "docker" ]; then
+  docker compose exec -T lakehouse uv run python scripts/check_numbers.py
 else
   uv run python scripts/check_numbers.py
 fi
@@ -132,4 +170,8 @@ if [ "${COMPOSE_UP:-0}" = "1" ]; then
 fi
 
 echo
-echo "PASS: fresh clone reproduces the documented quickstart."
+if [ "$MODE" = "docker" ]; then
+  echo "PASS: fresh clone reproduced the Docker quickstart and dashboard health check."
+else
+  echo "PASS (host fallback: $HOST_FALLBACK_REASON — dashboard health NOT checked)."
+fi

@@ -65,9 +65,8 @@ The benchmark records `process_peak_rss_gb_cumulative` from
 `resource.getrusage(RUSAGE_SELF).ru_maxrss`. All cells execute in one Python
 process, so this value is a **monotonic process-wide high-water mark** that
 includes every earlier cell. It is not, and is not labelled as, a per-query peak.
-The repeated 0.96/1.12 GB values in the recorded sweep are therefore expected
-high-water plateaus, not evidence that those individual queries had identical
-memory use.
+Repeated values in the recorded sweep are therefore expected high-water plateaus,
+not evidence that those individual queries had identical memory use.
 
 This field was retained because it still proves the benchmark process remained
 within the machine ceiling. Measuring a true per-query peak would require

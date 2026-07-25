@@ -155,14 +155,17 @@ flowchart LR
     end
     pred --> lake
     f3 --> rg["inside the surviving file:<br/>row-group min/max on pickup_ts"]
-    rg --> out["files scanned: 1 of 3<br/>MEASURED delta: -5.3 ms<br/>95% CI -12.0 to +2.3 ms<br/>verdict: NULL"]
-    note["Pruning 3 files to 1 is not enough to pay<br/>for itself. Ablation A1 returned NULL at this<br/>scope, and the value of pruning is a function<br/>of partition COUNT. At SCOPE=full the same<br/>predicate prunes 159 files to 1."]
+    rg --> out["files scanned: 1 of 3<br/>MEASURED delta: -3.4 ms<br/>95% CI -4.4 to -2.4 ms<br/>verdict: WIN"]
+    note["Ablation A1 measured a WIN at this scope.<br/>The value of pruning remains a function of<br/>partition count: at SCOPE=full the same<br/>predicate would prune 159 files to 1,<br/>but that scope has not been run."]
     out -.-> note
     classDef pruned fill:#eeeeee,stroke:#bbbbbb,color:#999999
     classDef kept stroke-width:3px
 ```
 
-This diagram is what makes the Table 3 A1 row legible. Pruning three files down to one cannot pay for itself, and the measured verdict was NULL with a 95% CI of -12.0 to +2.3 ms. The value of partitioning is a function of partition COUNT, and the honest conclusion at this scope is that it is not yet measurable — not that it does not work.
+This diagram is what makes the Table 3 A1 row legible. Pruning three files down to
+one measured a WIN: the median delta was -3.4 ms with a 95% CI of -4.4 to -2.4 ms.
+The value of partitioning remains a function of partition count; the 159-file full
+scope has not been run.
 
 ## D6 — Benchmark protocol
 

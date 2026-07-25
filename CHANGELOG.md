@@ -30,13 +30,13 @@ flag away. Slice 9 (natural-language to SQL) is deliberately not started — see
 - **Fixed:** the CloudFront WAF fired for real, and a partition whose *first* probe is
   rate-limited had no prior state — the state machine refused `None -> FAILED` and
   crashed the run instead of recording it.
-- **Measured:** 24,240,359 rows landed, 0.53 GB, peak RSS 0.96 GB.
+- **Measured:** 24,240,359 rows landed; the current bronze layer occupies 0.53 GB.
 
 ### Slice 2 — silver and the schema-drift contract
 - `UNIFIED_TRIP_SCHEMA` frozen at 16 columns; all three drift axes handled by name.
 - An unknown upstream column raises `UnexpectedColumnError` naming the column.
 - Silver is row-preserving and reads bronze from disk only.
-- **Measured:** 24,240,359 rows conformed, 0.85 GB, 61.0 s, peak RSS 1.49 GB.
+- **Measured:** 24,240,359 rows conformed, 0.85 GB, 7.9 s, peak RSS 3.33 GB.
 
 ### Slice 3 — the data-quality fact table
 - 14 pure predicates, one scan per partition, into `gold.fct_data_quality`.
@@ -45,8 +45,8 @@ flag away. Slice 9 (natural-language to SQL) is deliberately not started — see
   37.2955 % of checked rows under this project's additive reconciliation rule.
 - **Measured:** of 48,722,602 yellow 2025 rows, 29 (0.000060 %) carry a pickup timestamp
   outside 2025: 2007-12 ×1, 2008-12 ×1, 2009-01 ×6, 2024-12 ×21.
-- **Changed:** `dropoff_after_pickup` threshold 1.0 % → 2.5 %, in its own commit, against
-  a measurement: 68,352 of 68,583 failures are `dropoff == pickup` exactly.
+- **Changed:** `dropoff_after_pickup` threshold 1.0 % → 2.5 % in `0613c2c`, against an
+  observed distribution. The current smoke artifact records 68,897 failures.
 
 ### Slice 4 — dbt marts
 - Five marts, two dimensions, `fct_trip` incremental on a scalar partition key.
@@ -58,8 +58,8 @@ flag away. Slice 9 (natural-language to SQL) is deliberately not started — see
 
 ### Slices 5–6 — benchmark and ablations
 - 2 warmups, 7 repeats, cold and warm, append-only JSONL, bootstrap 95 % CIs.
-- **Measured:** 60 cells and 17 ablation rows in 95.2 s. Verdicts: **6 WIN, 4 NULL,
-  1 REGRESSION**, every one assigned from the CI rather than chosen.
+- **Measured:** 60 cells and 17 ablation rows in 83.75 s. The 11 measured variants
+  produced **9 WIN and 2 REGRESSION** verdicts; the other 6 rows are controls.
 - **Fixed:** ablation A5 originally compared two differently-shaped queries and returned
   a spurious REGRESSION. Replaced with a matched pair (`q9`/`q10`).
 - **Published as a limitation:** DuckDB 1.5.5's profiler does not report scan bytes for
