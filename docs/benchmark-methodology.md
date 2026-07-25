@@ -59,6 +59,21 @@ because a `0` in a bytes-read column is a false claim about pruning.
 Profiling runs as a **separate, unrecorded execution** per cell, because profiling
 itself costs time and must not contaminate the published timings.
 
+## Memory field: cumulative process high-water, not per-query peak
+
+The benchmark records `process_peak_rss_gb_cumulative` from
+`resource.getrusage(RUSAGE_SELF).ru_maxrss`. All cells execute in one Python
+process, so this value is a **monotonic process-wide high-water mark** that
+includes every earlier cell. It is not, and is not labelled as, a per-query peak.
+The repeated 0.96/1.12 GB values in the recorded sweep are therefore expected
+high-water plateaus, not evidence that those individual queries had identical
+memory use.
+
+This field was retained because it still proves the benchmark process remained
+within the machine ceiling. Measuring a true per-query peak would require
+sampling current RSS during each execution; `ru_maxrss` cannot provide that
+isolation.
+
 ## Verdicts are mechanical
 
 `bench/stats.py::verdict` takes a confidence interval and a direction. That is its
@@ -123,5 +138,8 @@ Published numbers were measured on: MacBook Pro, Apple Silicon, 10 cores
 
 Every trial is appended as one JSON line to
 `reports/benchmarks/raw/trials_<run_id>.jsonl` and **nothing is ever overwritten**, so
-any aggregate in `summary.json` can be recomputed from the raw record. The raw
-directory is gitignored (it grows without bound); `summary.json` is committed.
+any aggregate in `summary.json` can be recomputed from the raw record.
+`summary.json` records the exact raw path, SHA-256, line count, and trials run id.
+The 539-line, 188 KB raw file behind the published summary is explicitly
+unignored for commit; all other raw files remain ignored so exploratory runs do
+not grow the repository without bound.

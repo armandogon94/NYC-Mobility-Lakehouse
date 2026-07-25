@@ -13,11 +13,13 @@ from there would be both bad and unreproducible on Linux (ADR-0007).
 Output
 ------
 ``reports/benchmarks/raw/trials_<run_id>.jsonl``
-    Append-only, one line per trial. Gitignored; the aggregate is always
-    recomputable from it.
+    Append-only, one line per trial. The raw file behind a published summary is
+    committed with its SHA-256 and line count; other exploratory files remain
+    ignored.
 ``reports/benchmarks/summary.json``
     Committed. p50/p95 per cell, bootstrap 95 % CI on every delta, and a
-    mechanically-derived verdict per ablation.
+    mechanically-derived verdict per ablation. Query RSS is explicitly named as
+    a cumulative process high-water mark, not a per-query peak.
 
 Usage
 -----
@@ -42,6 +44,7 @@ from bench.ablations import (
     a6_threads,
     storage_variants,
 )
+from bench.audit import raw_trials_metadata
 from bench.backends import (
     NATIVE_TABLE,
     build_backends,
@@ -169,7 +172,7 @@ def main(args: argparse.Namespace) -> int:
                         walls.append(trial.wall_ms)
                         rows_out = trial.rows_out
                         bytes_read = trial.bytes_read
-                        peak = max(peak, trial.peak_rss_gb)
+                        peak = max(peak, trial.process_peak_rss_gb_cumulative)
                 except Exception as exc:  # record the gap; never fake the cell
                     reason = f"{type(exc).__name__}: {exc}"[:300]
                     skipped.append({"cell": key, "reason": reason})
@@ -188,7 +191,7 @@ def main(args: argparse.Namespace) -> int:
                     "mode": mode,
                     "rows_out": rows_out,
                     "bytes_read": bytes_read,
-                    "peak_rss_gb": round(peak, 4),
+                    "process_peak_rss_gb_cumulative": round(peak, 4),
                     "on_disk_bytes": backend.on_disk_bytes,
                     "environment": env,
                     **stats,
@@ -342,10 +345,12 @@ def main(args: argparse.Namespace) -> int:
 
     elapsed = time.perf_counter() - started
     verdicts = [r["verdict"] for r in ablation_rows if r["verdict"]]
+    raw_trials_sha256, raw_trials_line_count = raw_trials_metadata(sink.path)
     payload = {
         "run_meta": run_meta(
             ctx.scope.name,
             "benchmark",
+            run_id=run_id,
             repeats=repeats,
             warmups=config.warmups,
             environment=env,
@@ -372,8 +377,11 @@ def main(args: argparse.Namespace) -> int:
             "seed": config.seed,
         },
         "wall_seconds": round(elapsed, 2),
-        "peak_rss_gb": round(peak_rss_gb(), 4),
+        "process_peak_rss_gb_cumulative": round(peak_rss_gb(), 4),
+        "trials_run_id": run_id,
         "raw_trials": str(sink.path.relative_to(REPO_ROOT)),
+        "raw_trials_sha256": raw_trials_sha256,
+        "raw_trials_line_count": raw_trials_line_count,
         "cells": list(cells.values()),
         "skipped_cells": skipped,
         "ablations": ablation_rows,
@@ -383,7 +391,8 @@ def main(args: argparse.Namespace) -> int:
 
     print(
         f"\n{len(cells)} cell(s), {len(ablation_rows)} ablation row(s) in {elapsed:.1f} s, "
-        f"peak RSS {payload['peak_rss_gb']:.2f} GB"
+        "cumulative process peak RSS "
+        f"{payload['process_peak_rss_gb_cumulative']:.2f} GB"
     )
     if skipped:
         print(f"{len(skipped)} cell(s) left EMPTY with a stated reason (never faked).")

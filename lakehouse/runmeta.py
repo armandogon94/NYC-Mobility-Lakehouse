@@ -14,6 +14,7 @@ import platform
 import resource
 import subprocess
 import uuid
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -52,19 +53,25 @@ def configure_logging(level: str = "INFO") -> None:
     )
 
 
-def peak_rss_gb() -> float:
-    """Peak resident set size of the current process, in GiB.
+def peak_rss_gb(who: int = resource.RUSAGE_SELF) -> float:
+    """Peak resident set size for a process-usage category, in GiB.
 
     ``ru_maxrss`` is reported in **bytes** on macOS and in **kilobytes** on
     Linux. Getting this wrong is a factor-of-1024 error in a published column,
     so the platform branch is explicit rather than inferred.
+
+    Parameters
+    ----------
+    who
+        A :mod:`resource` usage selector. ``RUSAGE_SELF`` measures this process;
+        ``RUSAGE_CHILDREN`` measures waited-for subprocesses.
 
     Returns
     -------
     float
         Peak RSS in GiB.
     """
-    raw = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    raw = resource.getrusage(who).ru_maxrss
     scale = 1 if platform.system() == "Darwin" else 1024
     return (raw * scale) / _BYTES_PER_GB
 
@@ -98,6 +105,54 @@ def git_sha(short: bool = True) -> str:
     except (OSError, subprocess.SubprocessError):
         return "unknown"
     return out.stdout.strip() or "unknown"
+
+
+def git_dirty() -> bool | None:
+    """Return whether the repository has tracked or untracked changes.
+
+    Returns
+    -------
+    bool or None
+        ``True`` when ``git status --porcelain`` emits any entry, ``False`` for
+        a clean tree, and ``None`` when Git cannot inspect the working tree.
+    """
+    argv = ["git", "status", "--porcelain"]
+    try:
+        result = subprocess.run(  # noqa: S603 — fixed argv, no shell, no user input
+            argv,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+            cwd=Path(__file__).resolve().parent.parent,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
+    return bool(result.stdout.strip())
+
+
+def format_git_provenance(meta: Mapping[str, Any]) -> str:
+    """Render a commit without hiding dirty or unknown working-tree state.
+
+    Parameters
+    ----------
+    meta
+        Provenance mapping containing ``git_sha`` and ``git_dirty``.
+
+    Returns
+    -------
+    str
+        A bare SHA only when the artifact explicitly records a clean tree.
+    """
+    sha = str(meta.get("git_sha") or "unknown")
+    dirty = meta.get("git_dirty")
+    if dirty is True:
+        return f"{sha} (DIRTY WORKING TREE — not reproducible from this commit)"
+    if dirty is False:
+        return sha
+    return f"{sha} (working-tree state not recorded — reproducibility unverified)"
 
 
 def new_run_id() -> str:
@@ -134,6 +189,7 @@ def run_meta(scope: str, stage: str, **extra: Any) -> dict[str, Any]:
         "stage": stage,
         "scope": scope,
         "git_sha": git_sha(),
+        "git_dirty": git_dirty(),
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "python": platform.python_version(),
         "platform": f"{platform.system()} {platform.machine()}",

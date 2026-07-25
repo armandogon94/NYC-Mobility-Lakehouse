@@ -1,10 +1,10 @@
 #!/usr/bin/env python
 """Measure Table 6 — the three business questions — from the gold marts.
 
-Every row this writes carries a **caveat**, because every row is a descriptive
-difference. There is no control group and no seasonality adjustment here, so none
-of these numbers is a causal estimate, and the caveat travels with the row rather
-than living in a footnote a reader may skip.
+Every row carries a **caveat**. The evaluated congestion-pricing scope contains
+only June 2025, entirely after the charge took effect, so that block reports
+single-period observations and a charged-vs-uncharged selection comparison — never
+a fabricated pre/post comparison.
 
 Usage
 -----
@@ -27,8 +27,13 @@ from lakehouse.runmeta import configure_logging, run_meta, write_json
 from lakehouse.session import session
 
 DESCRIPTIVE = (
-    "descriptive difference only; no control group, no seasonality adjustment. "
-    "NOT a causal estimate."
+    "Only June 2025 is observed, entirely after the charge took effect; no pre-period "
+    "exists in this lake. No control group or seasonality adjustment is available. "
+    "This is descriptive only, NOT a causal estimate."
+)
+SELECTION_BIAS = (
+    "The charged and uncharged groups differ in trip length and geography by selection; "
+    "selection bias prevents attributing their fare gap to the fee. "
 )
 
 
@@ -79,8 +84,7 @@ def main() -> int:
                 {
                     "question": "Q1 where and when is demand?",
                     "metric": f"busiest pickup zone ({busiest[0]}, {busiest[1]})",
-                    "pre": "—",
-                    "post": f"{int(busiest[2]):,} trips",
+                    "observed": f"{int(busiest[2]):,} trips",
                     "delta": "—",
                     "delta_pct": None,
                     "caveat": "single month at this scope; ranking may not hold across seasons",
@@ -90,8 +94,10 @@ def main() -> int:
                 {
                     "question": "Q1 where and when is demand?",
                     "metric": "trips in the busiest hour of day vs the quietest",
-                    "pre": f"hour {int(quiet_hour[0]):02d}: {int(quiet_hour[1]):,}",
-                    "post": f"hour {int(peak_hour[0]):02d}: {int(peak_hour[1]):,}",
+                    "observed": (
+                        f"busiest — hour {int(peak_hour[0]):02d}: {int(peak_hour[1]):,}; "
+                        f"quietest — hour {int(quiet_hour[0]):02d}: {int(quiet_hour[1]):,}"
+                    ),
                     "delta": f"{int(peak_hour[1]) - int(quiet_hour[1]):,}",
                     "delta_pct": (
                         (int(peak_hour[1]) - int(quiet_hour[1])) / int(quiet_hour[1])
@@ -123,42 +129,36 @@ def main() -> int:
             charged_fare = float(cbd[4]) if cbd[4] else None
             rows.append(
                 {
-                    "question": "Q2 what changed with the CBD congestion charge?",
-                    "metric": "share of trips carrying a nonzero CBD fee",
-                    "pre": "0.00% (the charge did not exist before 2025-01-05)",
-                    "post": f"{charged / trips * 100:.2f}% of {trips:,}",
-                    "delta": f"{charged:,} trips",
+                    "question": "Q2 observed CBD congestion-charge metrics",
+                    "metric": (f"share of trips carrying a nonzero CBD fee ({charged:,} trips)"),
+                    "observed": f"{charged / trips * 100:.2f}% of {trips:,}",
+                    "delta": "—",
                     "delta_pct": None,
-                    "caveat": (
-                        "the whole scope is post-effective-date, so the 'pre' figure is the "
-                        "charge's non-existence, not a measured comparison period. " + DESCRIPTIVE
-                    ),
+                    "caveat": DESCRIPTIVE,
                 }
             )
             if charged_fare and uncharged_fare:
                 rows.append(
                     {
-                        "question": "Q2 what changed with the CBD congestion charge?",
+                        "question": "Q2 observed CBD congestion-charge metrics",
                         "metric": "average total fare, CBD-charged vs not charged",
-                        "pre": f"${uncharged_fare:.2f} (no CBD fee)",
-                        "post": f"${charged_fare:.2f} (CBD fee charged)",
+                        "observed": (
+                            f"CBD-charged trips — ${charged_fare:.2f} (CBD fee charged); "
+                            f"CBD-uncharged trips — ${uncharged_fare:.2f} (no CBD fee)"
+                        ),
                         "delta": f"${charged_fare - uncharged_fare:+.2f}",
                         "delta_pct": (charged_fare - uncharged_fare) / uncharged_fare,
-                        "caveat": (
-                            "CBD-charged trips are longer and more central by selection, so this "
-                            "gap is mostly trip composition and NOT the fee. " + DESCRIPTIVE
-                        ),
+                        "caveat": SELECTION_BIAS + DESCRIPTIVE,
                     }
                 )
             rows.append(
                 {
-                    "question": "Q2 what changed with the CBD congestion charge?",
+                    "question": "Q2 observed CBD congestion-charge metrics",
                     "metric": "CBD fee revenue collected in the scope",
-                    "pre": "$0.00",
-                    "post": f"${collected:,.2f}",
-                    "delta": f"${collected:,.2f}",
+                    "observed": f"${collected:,.2f}",
+                    "delta": "—",
                     "delta_pct": None,
-                    "caveat": "sum of a published per-trip fee column; " + DESCRIPTIVE,
+                    "caveat": "Sum of a published per-trip fee column. " + DESCRIPTIVE,
                 }
             )
 
@@ -178,8 +178,7 @@ def main() -> int:
                 {
                     "question": "Q3 what share of an fhvhv fare reaches the driver?",
                     "metric": f"driver_pay / total_amount over {int(driver[1]):,} fhvhv trips",
-                    "pre": "—",
-                    "post": f"{share * 100:.2f}%",
+                    "observed": f"{share * 100:.2f}%",
                     "delta": "—",
                     "delta_pct": None,
                     "caveat": (
@@ -198,7 +197,7 @@ def main() -> int:
     payload = {"run_meta": run_meta(args.scope, "measure_findings"), "rows": rows}
     write_json(settings.reports_dir / "findings.json", payload)
     for row in rows:
-        print(f"{row['question'][:40]:<42} {row['metric'][:44]:<46} {row['post']}")
+        print(f"{row['question'][:40]:<42} {row['metric'][:44]:<46} {row['observed']}")
     print(f"\n{len(rows)} finding(s) written; every one carries a caveat.")
     return 0
 

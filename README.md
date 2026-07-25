@@ -19,7 +19,7 @@ published here holds **24,240,359 rows** from 2025-06.
 ## The three business questions, before any technology
 
 1. **Where and when is demand, by zone and hour?** → `mart_zone_hour_demand`, `mart_od_matrix`
-2. **What changed when the Manhattan CBD congestion charge took effect on 2025-01-05?** → `mart_congestion_pricing_impact`
+2. **What do the observed June 2025 trips show about the Manhattan CBD congestion charge?** → `mart_congestion_pricing_impact`
 3. **What share of an fhvhv passenger fare reaches the driver?** → `mart_driver_economics`
 
 **Focus** — lakehouse engineering and storage-layout measurement ·
@@ -72,15 +72,18 @@ are published below.**
 
 
 
-| Layer | Files | Rows | On-disk (GB) | Build wall-clock (s) | Peak RSS (GB) | Throughput (rows/s) |
+| Layer | Files | Rows | On-disk (GB) | Build wall-clock (s) | Peak RSS (GB; gold = dbt child) | Throughput (rows/s) |
 |---|---:|---:|---:|---:|---:|---:|
 | remote source | 36 | 292,903,661 | 6.34 | 211.5 | 0.07 | 1.39 M rows/s |
 | bronze | 3 | 24,240,359 | 0.53 | — | — | — |
-| silver | 3 | 24,240,359 | 0.85 | 0.4 | 0.13 | 65.87 M rows/s |
-| gold (DuckDB catalog file) | 8 | 24,171,426 | 4.89 | 39.2 | 0.06 | 0.62 M rows/s |
-| **TOTAL** | | | **6.27** | **254.2** | **2.24** | |
+| silver | 3 | 24,240,359 | 0.85 | — | — | — |
+| gold (DuckDB catalog file) | 8 | 24,171,426 | 4.89 | 39.2 | — | 0.62 M rows/s |
+| **TOTAL** | | | **6.27** | **253.8** | **2.24** | |
 
-<sub>The `remote source` row was measured at **SCOPE=dev** (`make count SCOPE=dev`, footer reads only, nothing downloaded). The bronze/silver/gold rows are the lake actually built, at **SCOPE=smoke**. Reproduce: `make count SCOPE=dev && make all SCOPE=smoke`. Commit `f7f0cd2`. MacBook Pro, Apple Silicon, 10 cores (4 performance + 6 efficiency), 32 GB, host-native — not Docker (see [ADR-0007](docs/adr/0007-benchmarks-run-on-host-not-in-docker.md)).</sub>
+<sub>The recorded silver run built no partitions (all 3 were skipped as unchanged), so its metadata-scan wall-clock, parent RSS, and throughput are not build measurements and render as em dashes. Produce a build measurement with `UV_CACHE_DIR=/private/tmp/uvcache26 uv run python 02_build_silver.py --scope smoke --force`.</sub>
+<sub>Gold peak RSS renders as an em dash because this legacy artifact measured only the thin Python parent, not the dbt child that performed the build. Regenerate with `UV_CACHE_DIR=/private/tmp/uvcache26 uv run python 04_build_marts.py --scope smoke --force`.</sub>
+
+<sub>The `remote source` row was measured at **SCOPE=dev** (`make count SCOPE=dev`, footer reads only, nothing downloaded). The bronze/silver/gold rows are the lake actually built, at **SCOPE=smoke**. Reproduce: `make count SCOPE=dev && make all SCOPE=smoke`. Commit `f7f0cd2 (working-tree state not recorded — reproducibility unverified)`. MacBook Pro, Apple Silicon, 10 cores (4 performance + 6 efficiency), 32 GB, host-native — not Docker (see [ADR-0007](docs/adr/0007-benchmarks-run-on-host-not-in-docker.md)).</sub>
 
 <sub>Storage note: the `gold (DuckDB catalog file)` figure is the size of the whole `nyc.duckdb` file. That catalogue also holds a benchmark-native copy of silver and dbt backup relations, so the figure is an **upper bound** on the gold marts rather than their size. `reports/lake_size.json` records relation row counts as supporting evidence; DuckDB does not expose a per-relation byte breakdown here.</sub>
 
@@ -88,7 +91,7 @@ are published below.**
 
 
 
-| # | Query | Backend | Mode | Rows out | p50 (ms) | p95 (ms) | Bytes read (MB) | Peak RSS (GB) | Speedup vs remote |
+| # | Query | Backend | Mode | Rows out | p50 (ms) | p95 (ms) | Bytes read (MB) | Process peak RSS (GB, cumulative) | Speedup vs remote |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|
 | 1 | `q10_projection_narrow` | `duckdb_native` | cold | 1 | 16.7 | 27.0 | — | 1.12 | — |
 | 2 | `q10_projection_narrow` | `duckdb_native` | warm | 1 | 7.6 | 8.6 | — | 1.12 | — |
@@ -151,7 +154,9 @@ are published below.**
 | 59 | `q9_projection_wide` | `local_parquet_hive` | cold | 1 | 268.4 | 313.9 | 0.2 | 0.95 | — |
 | 60 | `q9_projection_wide` | `local_parquet_hive` | warm | 1 | 275.3 | 418.4 | 0.2 | 0.96 | — |
 
-<sub>"Cold" = a fresh DuckDB connection per trial; the macOS page cache is NOT purged (that requires `sudo purge`, which is off by default for reproducibility). Warm = same connection, post-warmup. p50/p95 over 7 repeats after 2 warmups. **`Bytes read` is NOT comparable across backends here.** It is taken verbatim from DuckDB 1.5.5's detailed profile, and that profile populates a scan-bytes counter for the native table scan but not for the Parquet reader — so the Parquet rows report a near-zero figure that is a gap in the instrumentation, not evidence of pruning. It is published as measured, with this caveat, rather than silently replaced by `os.path.getsize`, which would have been a different quantity wearing the same label. See [docs/benchmark-methodology.md](docs/benchmark-methodology.md).</sub>
+<sub>The RSS field is a monotonic process-wide high-water mark from `ru_maxrss`: it includes every earlier cell in the same benchmark process and is **not a per-query peak**. Trials run id `20260725T064742Z-e6dfad3e` · raw observations `reports/benchmarks/raw/trials_20260725T064742Z-e6dfad3e.jsonl` (539 lines, sha256 `0ff3b171d17a23c65cd62ca4b8bd8ddace1ee77daba05192cd1cc665e4ede6ae`) · commit `fd8cd8f (DIRTY WORKING TREE — not reproducible from this commit)`.</sub>
+
+<sub>"Cold" = a fresh DuckDB connection per trial; the macOS page cache is NOT purged (that requires `sudo purge`, which is off by default for reproducibility). Warm = same connection, post-warmup. p50/p95 over 7 repeats after 2 warmups. The RSS column is a cumulative process high-water mark and is not a per-query peak. **`Bytes read` is NOT comparable across backends here.** It is taken verbatim from DuckDB 1.5.5's detailed profile, and that profile populates a scan-bytes counter for the native table scan but not for the Parquet reader — so the Parquet rows report a near-zero figure that is a gap in the instrumentation, not evidence of pruning. It is published as measured, with this caveat, rather than silently replaced by `os.path.getsize`, which would have been a different quantity wearing the same label. See [docs/benchmark-methodology.md](docs/benchmark-methodology.md).</sub>
 
 ### Table 3 — Ablations, with mechanical verdicts
 
@@ -208,24 +213,27 @@ are published below.**
 
 | Operation | Partitions touched | Rows written | Wall-clock (s) | Peak RSS (GB) | Row count after | Idempotent? |
 |---|---:|---:|---:|---:|---:|---|
-| initial build (3 partitions) | 3 | 24,240,359 | 0.0 | 0.00 | 24,240,359 | yes |
+| initial build (3 partitions) [1] | 3 | 24,240,359 | — | — | 24,240,359 | yes |
 | re-run, nothing changed upstream | 0 | 0 | 0.5 | 0.15 | 24,240,359 | yes |
-| orphaned .tmp files after the re-run | 0 | 0 | 0.0 | 0.00 | 0 | yes |
+
+[1] This script does not execute the initial build, so its wall-clock and peak RSS were not measured. Row counts are carried from the recorded build.
+
+Filesystem assertion — orphaned .tmp files after the re-run: observed 0, expected 0 (PASS). This is a filesystem assertion, not an executed operation, so it has no operation wall-clock, RSS, rows-written, or lake row-count measurement.
 
 ### Table 6 — Analytical findings
 
 
 
-| Question | Metric | Pre-period | Post-period | Δ | Δ (%) | Caveat |
-|---|---|---:|---:|---:|---:|---|
-| Q1 where and when is demand? | busiest pickup zone (LaGuardia Airport, Queens) | — | 550,537 trips | — | — | single month at this scope; ranking may not hold across seasons |
-| Q1 where and when is demand? | trips in the busiest hour of day vs the quietest | hour 04: 349,796 | hour 18: 1,433,175 | 1,083,379 | +309.72% | hour-of-day totals aggregated over the whole scope; not a time series |
-| Q2 what changed with the CBD congestion charge? | share of trips carrying a nonzero CBD fee | 0.00% (the charge did not exist before 2025-01-05) | 40.43% of 24,171,426 | 9,772,321 trips | — | the whole scope is post-effective-date, so the 'pre' figure is the charge's non-existence, not a measured comparison period. descriptive difference only; no control group, no seasonality adjustment. NOT a causal estimate. |
-| Q2 what changed with the CBD congestion charge? | average total fare, CBD-charged vs not charged | $26.99 (no CBD fee) | $43.67 (CBD fee charged) | $+16.68 | +61.78% | CBD-charged trips are longer and more central by selection, so this gap is mostly trip composition and NOT the fee. descriptive difference only; no control group, no seasonality adjustment. NOT a causal estimate. |
-| Q2 what changed with the CBD congestion charge? | CBD fee revenue collected in the scope | $0.00 | $12,312,335.75 | $12,312,335.75 | — | sum of a published per-trip fee column; descriptive difference only; no control group, no seasonality adjustment. NOT a causal estimate. |
-| Q3 what share of an fhvhv fare reaches the driver? | driver_pay / total_amount over 19,868,009 fhvhv trips | — | 61.63% | — | — | the fhvhv total is DERIVED from published components (the feed has no total_amount column), so the denominator is arithmetic, not a published figure. yellow and green publish no driver_pay at all and are excluded rather than counted as zero. |
+| Question | Metric | Observed result | Δ | Δ (%) | Caveat |
+|---|---|---|---:|---:|---|
+| Q1 where and when is demand? | busiest pickup zone (LaGuardia Airport, Queens) | 550,537 trips | — | — | single month at this scope; ranking may not hold across seasons |
+| Q1 where and when is demand? | trips in the busiest hour of day vs the quietest | observed — hour 18: 1,433,175; comparison — hour 04: 349,796 | 1,083,379 | +309.72% | hour-of-day totals aggregated over the whole scope; not a time series |
+| Q2 observed CBD congestion-charge metrics | share of trips carrying a nonzero CBD fee (9,772,321 trips) | 40.43% of 24,171,426 | — | — | Only June 2025 is observed, entirely after the charge took effect; no pre-period exists in this lake. No control group or seasonality adjustment is available. This is descriptive only, NOT a causal estimate. |
+| Q2 observed CBD congestion-charge metrics | average total fare, CBD-charged vs not charged | CBD-charged trips — $43.67 (CBD fee charged); CBD-uncharged trips — $26.99 (no CBD fee) | $+16.68 | +61.78% | CBD-charged trips are longer and more central by selection; selection bias prevents attributing this fare gap to the fee. Only June 2025 is observed, entirely after the charge took effect; no pre-period exists in this lake. No control group or seasonality adjustment is available. This is descriptive only, NOT a causal estimate. |
+| Q2 observed CBD congestion-charge metrics | CBD fee revenue collected in the scope | $12,312,335.75 | — | — | Sum of a published per-trip fee column. Only June 2025 is observed, entirely after the charge took effect; no pre-period exists in this lake. No control group or seasonality adjustment is available. This is descriptive only, NOT a causal estimate. |
+| Q3 what share of an fhvhv fare reaches the driver? | driver_pay / total_amount over 19,868,009 fhvhv trips | 61.63% | — | — | the fhvhv total is DERIVED from published components (the feed has no total_amount column), so the denominator is arithmetic, not a published figure. yellow and green publish no driver_pay at all and are excluded rather than counted as zero. |
 
-<sub>Every row carries a caveat because every row is a **descriptive** pre/post difference. There is no control group and no seasonality adjustment, so none of these is a causal estimate.</sub>
+<sub>Every row carries a caveat. The congestion block observes only June 2025, entirely after the charge took effect, so it contains no pre-period and makes no causal estimate. Its only two-group result is explicitly labelled CBD-charged trips versus CBD-uncharged trips, with selection bias stated in the row.</sub>
 
 <!-- END GENERATED: 06_report.py -->
 
@@ -237,10 +245,11 @@ Three tabs, one per business question, on a read-only connection. Captured from 
 run by the committed `scripts/capture_screenshots.py`, so they are regenerable rather
 than hand-cropped one-offs.
 
-<img src="docs/images/dashboard-congestion.png" width="820" alt="The congestion-pricing tab, showing the pre/post table with its visible 'descriptive, not causal' caveat banner above it">
+<img src="docs/images/dashboard-congestion.png" width="820" alt="The congestion-pricing tab, showing June-only observed metrics and its visible no-pre-period, selection-bias caveat banner above it">
 
 Note that the caveat is **on the screen**, not buried in a footnote: a reader who only
-ever sees this tab still cannot mistake a pre/post difference for a causal estimate.
+ever sees this tab still cannot mistake the charged-vs-uncharged selection comparison
+for a causal estimate or an observed pre/post design.
 
 <img src="docs/images/dashboard-driver-economics.png" width="820" alt="The driver-economics tab, showing the measured share of an fhvhv passenger fare that reaches the driver, with the note that yellow and green are excluded rather than counted as zero">
 
@@ -476,7 +485,8 @@ make dq SCOPE=smoke
 #### Output
 `gold.fct_trip` (incremental, `delete+insert` on a scalar partition key) ·
 `gold.dim_zone`, `gold.dim_date` · the five marts · `dbt/target/manifest.json` (the
-lineage graph) · `reports/marts_build.json`, including the accounting invariant check
+lineage graph) · `reports/marts_build.json`, including the accounting invariant and
+separate Python-parent/dbt-child peak RSS fields
 
 #### Usage
 ```bash
@@ -492,8 +502,9 @@ never be aggregated into a published summary
 `remote_httpfs` is implemented but was not run in the published sweep.
 
 #### Output
-`reports/benchmarks/raw/trials_<run_id>.jsonl` (append-only, gitignored, one line per
-trial) · `reports/benchmarks/summary.json` (committed)
+`reports/benchmarks/raw/trials_<run_id>.jsonl` (append-only; the published 539-line
+file is committed) · `reports/benchmarks/summary.json` (committed, with raw SHA-256,
+line count, and trials run id)
 
 #### Usage
 ```bash
@@ -564,13 +575,14 @@ sequenceDiagram
     loop 7 measured repeats
         P->>D: execute query
         D-->>P: wall_ms · rows_out
-        P->>P: getrusage RUSAGE_SELF ru_maxrss
+        P->>P: process_peak_rss_gb_cumulative<br/>RUSAGE_SELF ru_maxrss
         P->>J: append one trial (never overwrite)
     end
     H->>D: separate unrecorded run with profiling on, for bytes_read
     J->>H: aggregate to p50 · p95 · bootstrap 95% CI
     H->>H: verdict = WIN or NULL or REGRESSION, from the CI vs 0
     Note over C: NOT purged by default. sudo purge required,<br/>so cold means cold connection with a WARM OS cache
+    Note over P,J: ru_maxrss is a monotonic process-wide high-water mark<br/>including earlier cells, NOT a per-query peak
     Note over H,J: NOT controlled: thermal state, background processes,<br/>network variance on the remote backend
 ```
 

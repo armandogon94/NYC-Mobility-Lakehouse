@@ -1,6 +1,32 @@
 # PROGRESS — `26-nyc-mobility-lakehouse`
 
-**Status: specification complete, implementation not started.** Nothing below is ticked.
+**Status: measurement-integrity repair complete in the working tree; not committed by instruction.**
+
+## 2026-07-25 — measurement-integrity repair
+
+- Fixed publication contracts for no-op silver builds, partially measured incrementality rows,
+  dbt-child RSS, cumulative benchmark-process RSS, raw-trial audit metadata, dirty-tree provenance,
+  benchmark trial run IDs, and the June-only congestion-charge analysis.
+- Captured a real RED failure before implementation:
+  `UV_CACHE_DIR=/private/tmp/uvcache26 uv run pytest -q tests/test_publication_hygiene.py
+  tests/bench/test_raw_trials_audit.py tests/bench/test_harness_provenance.py` failed during
+  collection because the new raw-trial audit module did not exist.
+- The same focused command passes after implementation. The final five repository gates are recorded
+  in the task handoff.
+- Hand-edited `reports/incrementality.json` only to apply the new status/null schema without changing
+  measured values. Hand-edited `reports/benchmarks/summary.json` only to add raw-trial audit metadata,
+  identify the trials run, and mark the recorded working tree dirty; measured statistics are
+  unchanged. `reports/silver_build.json` was not edited.
+- The authoritative Mermaid source for the benchmark RSS label is updated. Its committed SVG remains
+  stale because the exporter could not launch Chromium in this restricted environment. Regenerate it
+  with `./scripts/export_diagrams.sh` when browser-based export is available.
+- **Known stale artifacts:** all generated JSON reports need regeneration because `run_meta` now
+  records `git_dirty`; the measurement generators with additional schema changes are especially
+  stale. Do not run lake-writing stages until the external orchestrator is ready to inspect them.
+- **NEXT ACTION:** let the orchestrator run the exact regeneration commands in the task handoff,
+  beginning with the forced smoke silver build, then render the report and export diagrams.
+
+The slice checklist below is the original scaffold and is not an accurate live status record.
 
 This file is the **resume point**. On resuming a session: run `git log --oneline -15`, read this file,
 re-read [`AGENT-BRIEF.md`](AGENT-BRIEF.md), then continue from the first unticked slice. Before

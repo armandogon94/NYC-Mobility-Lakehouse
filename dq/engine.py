@@ -33,7 +33,7 @@ from cfg.schema import DQConfig, ScopeConfig
 from dq.rules import RULES, failure_expression, predicate
 from dq.severity import Breach, breaches, error_rules, rules_for
 from lakehouse.layout import partition_file
-from lakehouse.runmeta import git_sha, new_run_id
+from lakehouse.runmeta import git_dirty, git_sha, new_run_id
 
 log = structlog.get_logger(__name__)
 
@@ -298,6 +298,7 @@ def evaluate_scope(
     started = time.perf_counter()
     run_id = new_run_id()
     sha = git_sha()
+    dirty = git_dirty()
     now = datetime.now(UTC).replace(tzinfo=None)
 
     write_error_predicate_macro(config, dbt_dir)
@@ -373,6 +374,7 @@ def evaluate_scope(
     return {
         "run_id": run_id,
         "git_sha": sha,
+        "git_dirty": dirty,
         "partitions_evaluated": len(results),
         "rules_evaluated": len({f["rule_id"] for f in all_facts}),
         "cells": len(all_facts),

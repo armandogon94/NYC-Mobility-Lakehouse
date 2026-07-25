@@ -59,14 +59,15 @@ mlruns/
 mlartifacts/
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Reports — the aggregated summaries are committed, the raw trials are not
+# Reports — summaries plus the one published raw trial file are committed
 # ─────────────────────────────────────────────────────────────────────────────
-reports/benchmarks/raw/
+reports/benchmarks/raw/*
 !reports/benchmarks/summary.json
 !reports/scale.json
 logs/
 *.log
 *.jsonl
+!reports/benchmarks/raw/trials_20260725T064742Z-e6dfad3e.jsonl
 
 # ─────────────────────────────────────────────────────────────────────────────
 # dbt

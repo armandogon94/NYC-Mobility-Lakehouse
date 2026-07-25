@@ -43,8 +43,8 @@ SHOTS: tuple[tuple[str, str, str], ...] = (
     (
         "dashboard-congestion.png",
         "CBD congestion charge",
-        "The congestion-pricing tab, showing the pre/post table with its visible "
-        "'descriptive, not causal' caveat banner above it",
+        "The congestion-pricing tab, showing June-only observed metrics and its visible "
+        "no-pre-period, selection-bias caveat banner above it",
     ),
     (
         "dashboard-service-mix.png",

@@ -11,6 +11,9 @@ reproducible:
   That is stated in every published footer rather than glossed.
 * ``bytes_read`` comes from DuckDB's profiler on a separate, unrecorded execution,
   because profiling itself costs time and must not contaminate the timings.
+* ``process_peak_rss_gb_cumulative`` is ``RUSAGE_SELF.ru_maxrss``. It is a
+  monotonic process-wide high-water mark that includes earlier cells, not a
+  per-query peak.
 * Every trial is appended as one JSONL line. Nothing is ever overwritten, so an
   aggregate can always be recomputed from the raw record.
 
@@ -21,7 +24,6 @@ other, and a previous agent drove this machine to loadavg 32 doing exactly that.
 from __future__ import annotations
 
 import json
-import resource
 import time
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field
@@ -32,7 +34,7 @@ import structlog
 
 from bench.backends import Backend
 from bench.profile import measure_bytes_read
-from lakehouse.runmeta import git_sha, new_run_id
+from lakehouse.runmeta import git_dirty, git_sha, new_run_id, peak_rss_gb
 from lakehouse.session import session
 
 log = structlog.get_logger(__name__)
@@ -47,6 +49,7 @@ class Trial:
 
     run_id: str
     git_sha: str
+    git_dirty: bool | None
     scope: str
     query: str
     backend: str
@@ -54,7 +57,7 @@ class Trial:
     repeat: int
     wall_ms: float
     rows_out: int
-    peak_rss_gb: float
+    process_peak_rss_gb_cumulative: float
     threads: int
     environment: str
     bytes_read: int | None = None
@@ -111,15 +114,6 @@ def render(query_id: str, backend: Backend) -> str:
         Executable SQL.
     """
     return load_query(query_id).replace(BACKEND_TOKEN, backend.relation)
-
-
-def _peak_rss_gb() -> float:
-    """Peak RSS of this process in GiB, platform-corrected."""
-    import platform
-
-    raw = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    scale = 1 if platform.system() == "Darwin" else 1024
-    return (raw * scale) / 1024**3
 
 
 def environment_tag() -> str:
@@ -189,10 +183,12 @@ def run_cell(
     sql = render(query_id, backend)
     effective_threads = threads if threads is not None else backend.threads
     sha = git_sha()
+    dirty = git_dirty()
     env = environment_tag()
     common: dict[str, Any] = {
         "run_id": run_id,
         "git_sha": sha,
+        "git_dirty": dirty,
         "scope": scope_name,
         "query": query_id,
         "backend": backend.name,
@@ -233,7 +229,7 @@ def run_cell(
                     repeat=repeat,
                     wall_ms=wall_ms,
                     rows_out=len(rows),
-                    peak_rss_gb=_peak_rss_gb(),
+                    process_peak_rss_gb_cumulative=peak_rss_gb(),
                     bytes_read=profile_counters["bytes_read"],
                     rows_scanned=profile_counters["rows_scanned"],
                     **common,
@@ -252,7 +248,7 @@ def run_cell(
             repeat=repeat,
             wall_ms=wall_ms,
             rows_out=len(rows),
-            peak_rss_gb=_peak_rss_gb(),
+            process_peak_rss_gb_cumulative=peak_rss_gb(),
             bytes_read=profile_counters["bytes_read"],
             rows_scanned=profile_counters["rows_scanned"],
             **common,

@@ -91,10 +91,17 @@ def main() -> int:
         operations.append(
             {
                 "operation": f"initial build ({scope.n_files} partitions)",
+                "operation_type": "operation",
+                "measurement_status": "not_measured",
+                "not_measured_fields": ["wall_seconds", "peak_rss_gb"],
+                "not_measured_reason": (
+                    "This script does not execute the initial build, so its wall-clock and "
+                    "peak RSS were not measured. Row counts are carried from the recorded build."
+                ),
                 "partitions_touched": scope.n_files,
                 "rows_written": before,
-                "wall_seconds": 0.0,
-                "peak_rss_gb": 0.0,
+                "wall_seconds": None,
+                "peak_rss_gb": None,
                 "row_count_after": before,
                 "idempotent": True,
                 "note": (
@@ -106,6 +113,8 @@ def main() -> int:
         operations.append(
             {
                 "operation": "re-run, nothing changed upstream",
+                "operation_type": "operation",
+                "measurement_status": "measured",
                 "partitions_touched": summary.partitions_touched,
                 "rows_written": summary.rows_written,
                 "wall_seconds": round(elapsed, 3),
@@ -123,11 +132,26 @@ def main() -> int:
         operations.append(
             {
                 "operation": "orphaned .tmp files after the re-run",
-                "partitions_touched": 0,
-                "rows_written": 0,
-                "wall_seconds": 0.0,
-                "peak_rss_gb": 0.0,
-                "row_count_after": len(orphans),
+                "operation_type": "filesystem_assertion",
+                "measurement_status": "not_measured",
+                "not_measured_fields": [
+                    "partitions_touched",
+                    "rows_written",
+                    "wall_seconds",
+                    "peak_rss_gb",
+                    "row_count_after",
+                ],
+                "not_measured_reason": (
+                    "This is a filesystem assertion, not an executed operation, so it has no "
+                    "operation wall-clock, RSS, rows-written, or lake row-count measurement."
+                ),
+                "partitions_touched": None,
+                "rows_written": None,
+                "wall_seconds": None,
+                "peak_rss_gb": None,
+                "row_count_after": None,
+                "observed_count": len(orphans),
+                "expected_count": 0,
                 "idempotent": len(orphans) == 0,
                 "note": (
                     "atomic publish means a torn parquet file is never observable; a surviving "
@@ -151,11 +175,19 @@ def main() -> int:
     write_json(settings.reports_dir / "incrementality.json", payload)
 
     print(f"{'operation':<44} {'parts':>6} {'rows written':>13} {'rows after':>12} idempotent")
-    for op in operations:
+    for op in (item for item in operations if item["operation_type"] == "operation"):
         print(
             f"{op['operation']:<44} {op['partitions_touched']:>6} "
             f"{op['rows_written']:>13,} {op['row_count_after']:>12,} "
             f"{'yes' if op['idempotent'] else 'NO'}"
+        )
+    for assertion in (
+        item for item in operations if item["operation_type"] == "filesystem_assertion"
+    ):
+        print(
+            f"filesystem assertion: {assertion['operation']} -> "
+            f"{assertion['observed_count']} observed "
+            f"({'PASS' if assertion['idempotent'] else 'FAIL'})"
         )
     print(f"\nmanifest before: {state_before}\nmanifest after:  {state_after}")
     if summary.rows_written != 0:

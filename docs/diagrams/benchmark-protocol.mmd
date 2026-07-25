@@ -13,11 +13,12 @@ sequenceDiagram
     loop 7 measured repeats
         P->>D: execute query
         D-->>P: wall_ms · rows_out
-        P->>P: getrusage RUSAGE_SELF ru_maxrss
+        P->>P: process_peak_rss_gb_cumulative<br/>RUSAGE_SELF ru_maxrss
         P->>J: append one trial (never overwrite)
     end
     H->>D: separate unrecorded run with profiling on, for bytes_read
     J->>H: aggregate to p50 · p95 · bootstrap 95% CI
     H->>H: verdict = WIN or NULL or REGRESSION, from the CI vs 0
     Note over C: NOT purged by default. sudo purge required,<br/>so cold means cold connection with a WARM OS cache
+    Note over P,J: ru_maxrss is a monotonic process-wide high-water mark<br/>including earlier cells, NOT a per-query peak
     Note over H,J: NOT controlled: thermal state, background processes,<br/>network variance on the remote backend

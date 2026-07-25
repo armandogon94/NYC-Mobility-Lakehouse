@@ -71,12 +71,13 @@ congestion, service_mix, driver = st.tabs(
 )
 
 with congestion:
-    st.subheader("What changed when the CBD congestion charge took effect?")
+    st.subheader("Observed CBD congestion-charge metrics")
     st.warning(
-        "**Descriptive, not causal.** These are pre/post differences with no control "
-        "group and no seasonality adjustment. 2025 also carries post-pandemic recovery, "
-        "weather and fare-schedule changes. A credible causal estimate would need a "
-        "comparison area or a synthetic control that this dataset alone cannot supply.",
+        "**Descriptive, not causal.** The evaluated lake contains only June 2025, "
+        "entirely after the charge took effect; there is no observed pre-period. The "
+        "charged-vs-uncharged split is selection-biased by trip length and geography. "
+        "A credible causal estimate would need an observed pre-period plus a comparison "
+        "area or synthetic control that this dataset alone cannot supply.",
         icon="⚠️",
     )
     rows = query(
@@ -94,8 +95,8 @@ with congestion:
     )
     st.dataframe(rows, width="stretch")
     st.caption(
-        "CBD-charged trips are longer and more central by selection, so the fare gap "
-        "between the two groups is mostly trip composition and NOT the fee itself."
+        "CBD-charged trips are longer and more central by selection, so selection bias "
+        "prevents attributing the fare gap between these groups to the fee."
     )
 
 with service_mix:

@@ -14,6 +14,7 @@ from typing import Any
 import duckdb
 
 from cfg.schema import DQConfig
+from lakehouse.runmeta import format_git_provenance
 
 
 def scorecard_rows(con: duckdb.DuckDBPyConnection, run_id: str) -> list[dict[str, Any]]:
@@ -99,7 +100,7 @@ def render_markdown(
         "<!-- hand edit, and every number here comes from gold.fct_data_quality.            -->",
         "",
         f"**Scope** `{scope_name}` · **run_id** `{summary['run_id']}` · "
-        f"**commit** `{summary['git_sha']}` · "
+        f"**commit** `{format_git_provenance(summary)}` · "
         f"**partitions** {summary['partitions_evaluated']} · "
         f"**rows checked** {summary['rows_checked']:,}",
         "",

@@ -20,7 +20,8 @@ Output
     The lineage graph. ``make dbt-docs`` serves it on port 9261; Dagster derives
     its asset DAG from the same file.
 ``reports/marts_build.json``
-    Row counts per mart, wall clock, and the accounting invariant check.
+    Row counts per mart, wall clock, separate Python-parent and waited-for
+    dbt-child peak RSS values, and the accounting invariant check.
 
 Usage
 -----
@@ -34,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import resource
 import subprocess
 import time
 from pathlib import Path
@@ -152,11 +154,14 @@ def main(args: argparse.Namespace) -> int:
     silver_rows = int(silver[0]) if silver else 0
     quarantine_rows = int(quarantined[0]) if quarantined else 0
     invariant_holds = counts["fct_trip"] + quarantine_rows == silver_rows
+    parent_peak_rss = peak_rss_gb(resource.RUSAGE_SELF)
+    child_peak_rss = peak_rss_gb(resource.RUSAGE_CHILDREN)
 
     payload = {
         "run_meta": run_meta(ctx.scope.name, "build_marts", dbt_target=target),
         "wall_seconds": round(elapsed, 3),
-        "peak_rss_gb": round(peak_rss_gb(), 4),
+        "parent_peak_rss_gb": round(parent_peak_rss, 4),
+        "dbt_child_peak_rss_gb": round(child_peak_rss, 4),
         "mart_rows": counts,
         "silver_rows": silver_rows,
         "quarantine_rows": quarantine_rows,
@@ -164,7 +169,11 @@ def main(args: argparse.Namespace) -> int:
     }
     write_json(ctx.reports_dir / "marts_build.json", payload)
 
-    print(f"\nmarts built in {elapsed:.1f} s, peak RSS {payload['peak_rss_gb']:.2f} GB")
+    print(
+        f"\nmarts built in {elapsed:.1f} s, dbt child peak RSS "
+        f"{payload['dbt_child_peak_rss_gb']:.2f} GB "
+        f"(Python parent peak {payload['parent_peak_rss_gb']:.2f} GB)"
+    )
     for mart, rows in counts.items():
         print(f"  gold.{mart:<34} {fmt_int(rows):>14}")
     print(
