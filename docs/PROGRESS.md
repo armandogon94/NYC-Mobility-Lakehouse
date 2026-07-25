@@ -2,8 +2,8 @@
 
 ## 1. Repository state
 
-Baseline audited at `63f5384`; the current reproducibility repair is intentionally
-uncommitted. The audit used `git log --oneline`, `git ls-files`, `make help`,
+Baseline audited at `63f5384`; the reproducibility repair described here is committed.
+The audit used `git log --oneline`, `git ls-files`, `make help`,
 `cat reports/RESULTS.md`, and `cat docs/PROGRESS.md` before any edit.
 
 Verified locally in this repair:
@@ -42,9 +42,16 @@ What does not have completed evidence:
 - the `SCOPE=full` count/backfill/build has never run;
 - `remote_httpfs` has no published benchmark trial;
 - Slice 7 has wrapper code but no recorded Dagster partition-backfill demonstration;
-- the revised fresh-clone verifier has passed shell parsing but was not executed
-  end-to-end in this repair because it needs Docker or a host dependency sync and
-  creates a lake in its throwaway clone;
+- the fresh-clone verifier PASSES on the host path, run by the session orchestrator
+  against committed HEAD:
+  `UV_CACHE_DIR=/private/tmp/uvcache26 USE_DOCKER=0 ./scripts/verify_fresh_clone.sh`
+  -> `PASS (host fallback: Docker explicitly disabled with USE_DOCKER=0 - dashboard
+  health NOT checked).` The DOCKER path could NOT be verified on this machine:
+  `docker compose build` fails with
+  `error getting credentials - err: exec: "docker-credential-osxkeychain": executable
+  file not found in $PATH`, which is a broken local Docker credential helper, not a
+  repository fault. `USE_DOCKER=1` correctly refuses to fall back. The dashboard
+  health assertion is therefore still unproven;
 - `docs/diagrams/partition-pruning.mmd` is synced to the current A1 result, but its
   exported SVG was not regenerated because browser use was prohibited.
 
@@ -194,12 +201,14 @@ session. The JSON remains authoritative; Tables 1–6 in
 
 ## 8. NEXT ACTION
 
-Review this uncommitted repair. If accepted, commit it locally without pushing, then
-run the strict Docker proof from that clean tree:
+Fix the local Docker credential helper, then prove the Docker path of the verifier
+from a clean tree:
 
 ```bash
 UV_CACHE_DIR=/private/tmp/uvcache26 USE_DOCKER=1 ./scripts/verify_fresh_clone.sh
 ```
 
-If it passes, regenerate and review the still-stale partition-pruning SVG before
-starting the full-scope work.
+It is the only path that asserts dashboard health, and it is the one the README
+recommends. The host path already passes. After that, regenerate the stale
+partition-pruning SVG (its Mermaid source is current; the export is not) before
+starting any full-scope work.

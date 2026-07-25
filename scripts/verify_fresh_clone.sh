@@ -74,6 +74,16 @@ test -s data/sample/MANIFEST.json    || fail "committed sample has no MANIFEST.j
 test -s dbt/seeds/taxi_zones.csv     || fail "zone dimension missing; dbt build --target ci cannot run"
 test -x scripts/verify_fresh_clone.sh|| fail "this script is not committed executable"
 
+step "Confirming no published number in the COMMITTED tree was hand-typed"
+# Deliberately BEFORE the pipeline. `make all SCOPE=ci` re-renders the reports from a
+# CI-scope run, overwriting the committed smoke-scope artifacts; checking afterwards
+# would compare committed prose against numbers from a different scope and fail for a
+# reason that has nothing to do with hand-typing. The claim under test is that the
+# COMMITTED documents agree with the COMMITTED artifacts, so it is checked while both
+# are still pristine.
+uv sync --frozen --all-extras
+uv run python scripts/check_numbers.py
+
 step "Running the documented quickstart"
 # >>> These are the EXACT commands from README section Quickstart, verbatim, in order.
 #     If they need improving, fix the README and copy the fixed version back here.
@@ -105,7 +115,6 @@ if [ "$MODE" = "host" ]; then
   echo "    Running the offline pipeline on the host instead."
   echo "    This fallback does NOT check dashboard health."
   echo
-  uv sync --frozen --all-extras
   make all SCOPE=ci
 fi
 # ---------------------------------------------------------------------------
@@ -147,13 +156,6 @@ if [ "$MODE" = "docker" ]; then
   docker compose exec -T lakehouse uv run pytest -q
 else
   uv run pytest -q
-fi
-
-step "Confirming no published number was hand-typed"
-if [ "$MODE" = "docker" ]; then
-  docker compose exec -T lakehouse uv run python scripts/check_numbers.py
-else
-  uv run python scripts/check_numbers.py
 fi
 
 step "Confirming nothing heavy or agent-shaped is tracked"
