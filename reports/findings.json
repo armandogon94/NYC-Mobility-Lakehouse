@@ -5,8 +5,7 @@
       "delta": "\u2014",
       "delta_pct": null,
       "metric": "busiest pickup zone (LaGuardia Airport, Queens)",
-      "post": "550,537 trips",
-      "pre": "\u2014",
+      "observed": "550,537 trips",
       "question": "Q1 where and when is demand?"
     },
     {
@@ -14,55 +13,51 @@
       "delta": "1,083,379",
       "delta_pct": 3.097173781289666,
       "metric": "trips in the busiest hour of day vs the quietest",
-      "post": "hour 18: 1,433,175",
-      "pre": "hour 04: 349,796",
+      "observed": "busiest \u2014 hour 18: 1,433,175; quietest \u2014 hour 04: 349,796",
       "question": "Q1 where and when is demand?"
     },
     {
-      "caveat": "the whole scope is post-effective-date, so the 'pre' figure is the charge's non-existence, not a measured comparison period. descriptive difference only; no control group, no seasonality adjustment. NOT a causal estimate.",
-      "delta": "9,772,321 trips",
+      "caveat": "Only June 2025 is observed, entirely after the charge took effect; no pre-period exists in this lake. No control group or seasonality adjustment is available. This is descriptive only, NOT a causal estimate.",
+      "delta": "\u2014",
       "delta_pct": null,
-      "metric": "share of trips carrying a nonzero CBD fee",
-      "post": "40.43% of 24,171,426",
-      "pre": "0.00% (the charge did not exist before 2025-01-05)",
-      "question": "Q2 what changed with the CBD congestion charge?"
+      "metric": "share of trips carrying a nonzero CBD fee (9,772,321 trips)",
+      "observed": "40.43% of 24,171,426",
+      "question": "Q2 observed CBD congestion-charge metrics"
     },
     {
-      "caveat": "CBD-charged trips are longer and more central by selection, so this gap is mostly trip composition and NOT the fee. descriptive difference only; no control group, no seasonality adjustment. NOT a causal estimate.",
+      "caveat": "The charged and uncharged groups differ in trip length and geography by selection; selection bias prevents attributing their fare gap to the fee. Only June 2025 is observed, entirely after the charge took effect; no pre-period exists in this lake. No control group or seasonality adjustment is available. This is descriptive only, NOT a causal estimate.",
       "delta": "$+16.68",
-      "delta_pct": 0.6177531237510281,
+      "delta_pct": 0.6177531237520066,
       "metric": "average total fare, CBD-charged vs not charged",
-      "post": "$43.67 (CBD fee charged)",
-      "pre": "$26.99 (no CBD fee)",
-      "question": "Q2 what changed with the CBD congestion charge?"
+      "observed": "CBD-charged trips \u2014 $43.67 (CBD fee charged); CBD-uncharged trips \u2014 $26.99 (no CBD fee)",
+      "question": "Q2 observed CBD congestion-charge metrics"
     },
     {
-      "caveat": "sum of a published per-trip fee column; descriptive difference only; no control group, no seasonality adjustment. NOT a causal estimate.",
-      "delta": "$12,312,335.75",
+      "caveat": "Sum of a published per-trip fee column. Only June 2025 is observed, entirely after the charge took effect; no pre-period exists in this lake. No control group or seasonality adjustment is available. This is descriptive only, NOT a causal estimate.",
+      "delta": "\u2014",
       "delta_pct": null,
       "metric": "CBD fee revenue collected in the scope",
-      "post": "$12,312,335.75",
-      "pre": "$0.00",
-      "question": "Q2 what changed with the CBD congestion charge?"
+      "observed": "$12,312,335.75",
+      "question": "Q2 observed CBD congestion-charge metrics"
     },
     {
       "caveat": "the fhvhv total is DERIVED from published components (the feed has no total_amount column), so the denominator is arithmetic, not a published figure. yellow and green publish no driver_pay at all and are excluded rather than counted as zero.",
       "delta": "\u2014",
       "delta_pct": null,
       "metric": "driver_pay / total_amount over 19,868,009 fhvhv trips",
-      "post": "61.63%",
-      "pre": "\u2014",
+      "observed": "61.63%",
       "question": "Q3 what share of an fhvhv fare reaches the driver?"
     }
   ],
   "run_meta": {
     "cpu_count": 10,
-    "generated_at": "2026-07-25T06:51:01+00:00",
-    "git_sha": "fd8cd8f",
+    "generated_at": "2026-07-25T19:48:01+00:00",
+    "git_dirty": false,
+    "git_sha": "128cf36",
     "in_container": false,
     "platform": "Darwin arm64",
     "python": "3.12.13",
-    "run_id": "20260725T065101Z-6f289e29",
+    "run_id": "20260725T194801Z-b430e5ad",
     "scope": "smoke",
     "stage": "measure_findings"
   }

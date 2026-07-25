@@ -17,7 +17,7 @@ what was actually executed, and the scope is named on every table.
 - **292,903,661 real NYC trip records** counted across 36 remote Parquet files in 211.5 s at a peak RSS of 0.07 GB, against a stated 24.0 GB ceiling — footer reads only, nothing downloaded.
 - **29 of 48,722,602 yellow 2025 rows (0.000060%) carry a pickup timestamp outside 2025** — including 2007-12 (1), 2008-12 (1), 2009-01 (6), 2024-12 (21). The city's own 2025 files contain trips dated 2007 and 2008.
 - **37.2955% of 4,372,350 checked rows fail `fare_components_reconcile`** (green, yellow), a rule this project defines in `cfg/dq_rules.yaml`. TLC publishes no reconciliation contract, so this measures disagreement with a rule stated here, not a defect the publisher acknowledges.
-- **Something that did not work:** `a1_partition_pruning` / hive service=/year=/month= changed nothing measurable — Δ -5.3 ms, 95% CI [-12.0, +2.3], verdict **NULL**. The interval contains zero, so the harness assigned the word, not the author.
+- **No NULL verdict was produced by the ablations that ran.** Across a full set of six that would be a red flag rather than a result; see `reports/RESULTS.md` for which ablations ran and why.
 
 ## Results
 
@@ -27,15 +27,15 @@ what was actually executed, and the scope is named on every table.
 
 
 
-| Layer | Files | Rows | On-disk (GB) | Build wall-clock (s) | Peak RSS (GB) | Throughput (rows/s) |
+| Layer | Files | Rows | On-disk (GB) | Build wall-clock (s) | Peak RSS (GB; gold = dbt child) | Throughput (rows/s) |
 |---|---:|---:|---:|---:|---:|---:|
 | remote source | 36 | 292,903,661 | 6.34 | 211.5 | 0.07 | 1.39 M rows/s |
 | bronze | 3 | 24,240,359 | 0.53 | — | — | — |
-| silver | 3 | 24,240,359 | 0.85 | 0.4 | 0.13 | 65.87 M rows/s |
-| gold (DuckDB catalog file) | 8 | 24,171,426 | 4.89 | 39.2 | 0.06 | 0.62 M rows/s |
-| **TOTAL** | | | **6.27** | **254.2** | **2.24** | |
+| silver | 3 | 24,240,359 | 0.85 | 7.9 | 3.33 | 3.08 M rows/s |
+| gold (DuckDB catalog file) | 8 | 24,171,426 | 4.88 | 20.2 | 6.82 | 1.20 M rows/s |
+| **TOTAL** | | | **6.26** | **241.5** | **6.82** | |
 
-<sub>The `remote source` row was measured at **SCOPE=dev** (`make count SCOPE=dev`, footer reads only, nothing downloaded). The bronze/silver/gold rows are the lake actually built, at **SCOPE=smoke**. Reproduce: `make count SCOPE=dev && make all SCOPE=smoke`. Commit `f7f0cd2`. MacBook Pro, Apple Silicon, 10 cores (4 performance + 6 efficiency), 32 GB, host-native — not Docker (see [ADR-0007](docs/adr/0007-benchmarks-run-on-host-not-in-docker.md)).</sub>
+<sub>The `remote source` row was measured at **SCOPE=dev** (`make count SCOPE=dev`, footer reads only, nothing downloaded). The bronze/silver/gold rows are the lake actually built, at **SCOPE=smoke**. Reproduce: `make count SCOPE=dev && make all SCOPE=smoke`. This table composites separate runs, so each contributing artifact carries its own commit: remote count `f7f0cd2 (working-tree state not recorded — reproducibility unverified)`; silver build `128cf36`; gold marts `128cf36`; on-disk sizes `128cf36`. MacBook Pro, Apple Silicon, 10 cores (4 performance + 6 efficiency), 32 GB, host-native — not Docker (see [ADR-0007](docs/adr/0007-benchmarks-run-on-host-not-in-docker.md)).</sub>
 
 <sub>Storage note: the `gold (DuckDB catalog file)` figure is the size of the whole `nyc.duckdb` file. That catalogue also holds a benchmark-native copy of silver and dbt backup relations, so the figure is an **upper bound** on the gold marts rather than their size. `reports/lake_size.json` records relation row counts as supporting evidence; DuckDB does not expose a per-relation byte breakdown here.</sub>
 
@@ -43,70 +43,72 @@ what was actually executed, and the scope is named on every table.
 
 
 
-| # | Query | Backend | Mode | Rows out | p50 (ms) | p95 (ms) | Bytes read (MB) | Peak RSS (GB) | Speedup vs remote |
+| # | Query | Backend | Mode | Rows out | p50 (ms) | p95 (ms) | Bytes read (MB) | Process peak RSS (GB, cumulative) | Speedup vs remote |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|
-| 1 | `q10_projection_narrow` | `duckdb_native` | cold | 1 | 16.7 | 27.0 | — | 1.12 | — |
-| 2 | `q10_projection_narrow` | `duckdb_native` | warm | 1 | 7.6 | 8.6 | — | 1.12 | — |
-| 3 | `q10_projection_narrow` | `local_parquet_flat` | cold | 1 | 34.5 | 39.9 | 0.1 | 0.96 | — |
-| 4 | `q10_projection_narrow` | `local_parquet_flat` | warm | 1 | 34.0 | 48.9 | 0.1 | 0.96 | — |
-| 5 | `q10_projection_narrow` | `local_parquet_hive` | cold | 1 | 26.4 | 39.6 | 0.1 | 0.96 | — |
-| 6 | `q10_projection_narrow` | `local_parquet_hive` | warm | 1 | 29.6 | 38.7 | 0.1 | 0.96 | — |
-| 7 | `q1_full_scan_agg` | `duckdb_native` | cold | 1 | 16.7 | 26.3 | — | 0.96 | — |
-| 8 | `q1_full_scan_agg` | `duckdb_native` | warm | 1 | 10.4 | 14.5 | — | 0.96 | — |
-| 9 | `q1_full_scan_agg` | `local_parquet_flat` | cold | 1 | 22.6 | 27.1 | 0.1 | 0.96 | — |
-| 10 | `q1_full_scan_agg` | `local_parquet_flat` | warm | 1 | 30.7 | 36.4 | 0.1 | 0.96 | — |
-| 11 | `q1_full_scan_agg` | `local_parquet_hive` | cold | 1 | 30.8 | 33.6 | 0.1 | 0.20 | — |
-| 12 | `q1_full_scan_agg` | `local_parquet_hive` | warm | 1 | 31.5 | 42.4 | 0.1 | 0.20 | — |
-| 13 | `q2_partition_point` | `duckdb_native` | cold | 1 | 24.0 | 36.7 | — | 0.96 | — |
-| 14 | `q2_partition_point` | `duckdb_native` | warm | 1 | 19.6 | 21.6 | — | 0.96 | — |
-| 15 | `q2_partition_point` | `local_parquet_flat` | cold | 1 | 27.8 | 35.9 | 0.0 | 0.96 | — |
-| 16 | `q2_partition_point` | `local_parquet_flat` | warm | 1 | 33.5 | 70.1 | 0.0 | 0.96 | — |
-| 17 | `q2_partition_point` | `local_parquet_hive` | cold | 1 | 26.4 | 31.8 | 0.1 | 0.20 | — |
-| 18 | `q2_partition_point` | `local_parquet_hive` | warm | 1 | 26.5 | 38.7 | 0.1 | 0.20 | — |
-| 19 | `q3_high_card_groupby` | `duckdb_native` | cold | 43,485 | 112.7 | 141.1 | 147.2 | 0.96 | — |
-| 20 | `q3_high_card_groupby` | `duckdb_native` | warm | 43,485 | 138.0 | 154.0 | 147.2 | 0.96 | — |
-| 21 | `q3_high_card_groupby` | `local_parquet_flat` | cold | 43,485 | 156.9 | 165.3 | 0.1 | 0.96 | — |
-| 22 | `q3_high_card_groupby` | `local_parquet_flat` | warm | 43,485 | 199.6 | 220.5 | 0.1 | 0.96 | — |
-| 23 | `q3_high_card_groupby` | `local_parquet_hive` | cold | 43,485 | 159.1 | 165.7 | 0.1 | 0.31 | — |
-| 24 | `q3_high_card_groupby` | `local_parquet_hive` | warm | 43,485 | 164.0 | 213.6 | 0.1 | 0.31 | — |
-| 25 | `q4_topn_sort` | `duckdb_native` | cold | 50 | 26.1 | 29.4 | 48.2 | 0.96 | — |
-| 26 | `q4_topn_sort` | `duckdb_native` | warm | 50 | 35.7 | 41.3 | 48.2 | 0.96 | — |
-| 27 | `q4_topn_sort` | `local_parquet_flat` | cold | 50 | 41.0 | 59.2 | 0.1 | 0.96 | — |
-| 28 | `q4_topn_sort` | `local_parquet_flat` | warm | 50 | 51.0 | 62.5 | 0.1 | 0.96 | — |
-| 29 | `q4_topn_sort` | `local_parquet_hive` | cold | 50 | 43.6 | 49.7 | 0.1 | 0.32 | — |
-| 30 | `q4_topn_sort` | `local_parquet_hive` | warm | 50 | 44.6 | 57.3 | 0.1 | 0.32 | — |
-| 31 | `q5_zone_join` | `duckdb_native` | cold | 8 | 145.6 | 187.0 | 48.5 | 0.96 | — |
-| 32 | `q5_zone_join` | `duckdb_native` | warm | 8 | 160.6 | 220.2 | 48.5 | 0.96 | — |
-| 33 | `q5_zone_join` | `local_parquet_flat` | cold | 8 | 184.1 | 193.3 | 0.3 | 0.96 | — |
-| 34 | `q5_zone_join` | `local_parquet_flat` | warm | 8 | 233.0 | 281.0 | 0.3 | 0.96 | — |
-| 35 | `q5_zone_join` | `local_parquet_hive` | cold | 8 | 170.9 | 203.2 | 0.3 | 0.36 | — |
-| 36 | `q5_zone_join` | `local_parquet_hive` | warm | 8 | 180.6 | 205.6 | 0.3 | 0.36 | — |
-| 37 | `q6_window` | `duckdb_native` | cold | 7,859 | 87.1 | 99.1 | 147.2 | 0.96 | — |
-| 38 | `q6_window` | `duckdb_native` | warm | 7,859 | 123.6 | 133.3 | 147.2 | 0.96 | — |
-| 39 | `q6_window` | `local_parquet_flat` | cold | 7,859 | 121.1 | 151.2 | 0.1 | 0.96 | — |
-| 40 | `q6_window` | `local_parquet_flat` | warm | 7,859 | 142.4 | 165.5 | 0.1 | 0.96 | — |
-| 41 | `q6_window` | `local_parquet_hive` | cold | 7,859 | 126.3 | 140.9 | 0.1 | 0.46 | — |
-| 42 | `q6_window` | `local_parquet_hive` | warm | 7,859 | 134.0 | 140.6 | 0.1 | 0.51 | — |
-| 43 | `q7_od_selfjoin` | `duckdb_native` | cold | 3,873 | 56.1 | 97.6 | 96.5 | 0.96 | — |
-| 44 | `q7_od_selfjoin` | `duckdb_native` | warm | 3,873 | 66.6 | 91.7 | 96.5 | 0.96 | — |
-| 45 | `q7_od_selfjoin` | `local_parquet_flat` | cold | 3,873 | 103.0 | 131.5 | 0.1 | 0.96 | — |
-| 46 | `q7_od_selfjoin` | `local_parquet_flat` | warm | 3,873 | 122.6 | 175.0 | 0.1 | 0.96 | — |
-| 47 | `q7_od_selfjoin` | `local_parquet_hive` | cold | 3,873 | 88.9 | 101.3 | 0.1 | 0.52 | — |
-| 48 | `q7_od_selfjoin` | `local_parquet_hive` | warm | 3,873 | 106.6 | 159.0 | 0.1 | 0.52 | — |
-| 49 | `q8_needle` | `duckdb_native` | cold | 0 | 4.2 | 4.9 | 6.0 | 0.96 | — |
-| 50 | `q8_needle` | `duckdb_native` | warm | 0 | 1.9 | 2.5 | 6.0 | 0.96 | — |
-| 51 | `q8_needle` | `local_parquet_flat` | cold | 0 | 88.2 | 112.3 | 0.1 | 0.96 | — |
-| 52 | `q8_needle` | `local_parquet_flat` | warm | 0 | 93.9 | 112.6 | 0.1 | 0.96 | — |
-| 53 | `q8_needle` | `local_parquet_hive` | cold | 0 | 98.3 | 114.7 | 0.1 | 0.92 | — |
-| 54 | `q8_needle` | `local_parquet_hive` | warm | 0 | 117.8 | 127.3 | 0.1 | 0.92 | — |
-| 55 | `q9_projection_wide` | `duckdb_native` | cold | 1 | 113.6 | 135.2 | 147.0 | 1.12 | — |
-| 56 | `q9_projection_wide` | `duckdb_native` | warm | 1 | 103.2 | 164.7 | 147.0 | 1.12 | — |
-| 57 | `q9_projection_wide` | `local_parquet_flat` | cold | 1 | 319.1 | 403.3 | 0.2 | 0.96 | — |
-| 58 | `q9_projection_wide` | `local_parquet_flat` | warm | 1 | 360.4 | 484.0 | 0.2 | 0.96 | — |
-| 59 | `q9_projection_wide` | `local_parquet_hive` | cold | 1 | 268.4 | 313.9 | 0.2 | 0.95 | — |
-| 60 | `q9_projection_wide` | `local_parquet_hive` | warm | 1 | 275.3 | 418.4 | 0.2 | 0.96 | — |
+| 1 | `q10_projection_narrow` | `duckdb_native` | cold | 1 | 11.7 | 12.0 | — | 1.02 | — |
+| 2 | `q10_projection_narrow` | `duckdb_native` | warm | 1 | 6.8 | 7.3 | — | 1.02 | — |
+| 3 | `q10_projection_narrow` | `local_parquet_flat` | cold | 1 | 25.4 | 27.1 | 0.1 | 1.02 | — |
+| 4 | `q10_projection_narrow` | `local_parquet_flat` | warm | 1 | 29.8 | 31.8 | 0.1 | 1.02 | — |
+| 5 | `q10_projection_narrow` | `local_parquet_hive` | cold | 1 | 32.0 | 66.7 | 0.1 | 0.98 | — |
+| 6 | `q10_projection_narrow` | `local_parquet_hive` | warm | 1 | 28.3 | 46.0 | 0.1 | 0.98 | — |
+| 7 | `q1_full_scan_agg` | `duckdb_native` | cold | 1 | 13.0 | 14.5 | — | 1.02 | — |
+| 8 | `q1_full_scan_agg` | `duckdb_native` | warm | 1 | 8.1 | 8.7 | — | 1.02 | — |
+| 9 | `q1_full_scan_agg` | `local_parquet_flat` | cold | 1 | 34.0 | 45.7 | 0.1 | 0.98 | — |
+| 10 | `q1_full_scan_agg` | `local_parquet_flat` | warm | 1 | 39.3 | 51.3 | 0.1 | 0.98 | — |
+| 11 | `q1_full_scan_agg` | `local_parquet_hive` | cold | 1 | 23.7 | 25.6 | 0.1 | 0.20 | — |
+| 12 | `q1_full_scan_agg` | `local_parquet_hive` | warm | 1 | 24.1 | 31.8 | 0.1 | 0.20 | — |
+| 13 | `q2_partition_point` | `duckdb_native` | cold | 1 | 19.6 | 20.7 | — | 1.02 | — |
+| 14 | `q2_partition_point` | `duckdb_native` | warm | 1 | 15.3 | 15.7 | — | 1.02 | — |
+| 15 | `q2_partition_point` | `local_parquet_flat` | cold | 1 | 29.6 | 31.3 | 0.0 | 0.98 | — |
+| 16 | `q2_partition_point` | `local_parquet_flat` | warm | 1 | 35.1 | 41.5 | 0.0 | 0.98 | — |
+| 17 | `q2_partition_point` | `local_parquet_hive` | cold | 1 | 22.9 | 24.9 | 0.1 | 0.20 | — |
+| 18 | `q2_partition_point` | `local_parquet_hive` | warm | 1 | 23.4 | 24.4 | 0.1 | 0.20 | — |
+| 19 | `q3_high_card_groupby` | `duckdb_native` | cold | 43,485 | 109.7 | 119.8 | 147.2 | 1.02 | — |
+| 20 | `q3_high_card_groupby` | `duckdb_native` | warm | 43,485 | 105.5 | 111.6 | 147.2 | 1.02 | — |
+| 21 | `q3_high_card_groupby` | `local_parquet_flat` | cold | 43,485 | 131.4 | 178.3 | 0.1 | 0.98 | — |
+| 22 | `q3_high_card_groupby` | `local_parquet_flat` | warm | 43,485 | 132.5 | 152.7 | 0.1 | 0.98 | — |
+| 23 | `q3_high_card_groupby` | `local_parquet_hive` | cold | 43,485 | 148.2 | 257.5 | 0.1 | 0.31 | — |
+| 24 | `q3_high_card_groupby` | `local_parquet_hive` | warm | 43,485 | 148.6 | 173.7 | 0.1 | 0.32 | — |
+| 25 | `q4_topn_sort` | `duckdb_native` | cold | 50 | 28.0 | 29.6 | 48.2 | 1.02 | — |
+| 26 | `q4_topn_sort` | `duckdb_native` | warm | 50 | 23.8 | 38.3 | 48.2 | 1.02 | — |
+| 27 | `q4_topn_sort` | `local_parquet_flat` | cold | 50 | 42.4 | 45.7 | 0.1 | 0.98 | — |
+| 28 | `q4_topn_sort` | `local_parquet_flat` | warm | 50 | 50.3 | 61.3 | 0.1 | 0.98 | — |
+| 29 | `q4_topn_sort` | `local_parquet_hive` | cold | 50 | 42.2 | 46.0 | 0.1 | 0.32 | — |
+| 30 | `q4_topn_sort` | `local_parquet_hive` | warm | 50 | 37.8 | 48.3 | 0.1 | 0.32 | — |
+| 31 | `q5_zone_join` | `duckdb_native` | cold | 8 | 143.6 | 235.0 | 48.5 | 1.02 | — |
+| 32 | `q5_zone_join` | `duckdb_native` | warm | 8 | 109.6 | 206.4 | 48.5 | 1.02 | — |
+| 33 | `q5_zone_join` | `local_parquet_flat` | cold | 8 | 180.9 | 205.7 | 0.3 | 0.98 | — |
+| 34 | `q5_zone_join` | `local_parquet_flat` | warm | 8 | 201.0 | 217.4 | 0.3 | 0.98 | — |
+| 35 | `q5_zone_join` | `local_parquet_hive` | cold | 8 | 140.9 | 208.2 | 0.3 | 0.36 | — |
+| 36 | `q5_zone_join` | `local_parquet_hive` | warm | 8 | 212.7 | 249.0 | 0.3 | 0.37 | — |
+| 37 | `q6_window` | `duckdb_native` | cold | 7,859 | 73.5 | 78.7 | 147.2 | 1.02 | — |
+| 38 | `q6_window` | `duckdb_native` | warm | 7,859 | 56.9 | 57.9 | 147.2 | 1.02 | — |
+| 39 | `q6_window` | `local_parquet_flat` | cold | 7,859 | 109.2 | 173.3 | 0.1 | 0.98 | — |
+| 40 | `q6_window` | `local_parquet_flat` | warm | 7,859 | 136.2 | 174.0 | 0.1 | 0.98 | — |
+| 41 | `q6_window` | `local_parquet_hive` | cold | 7,859 | 130.7 | 217.4 | 0.1 | 0.47 | — |
+| 42 | `q6_window` | `local_parquet_hive` | warm | 7,859 | 143.9 | 150.8 | 0.1 | 0.53 | — |
+| 43 | `q7_od_selfjoin` | `duckdb_native` | cold | 3,873 | 45.4 | 48.2 | 96.5 | 1.02 | — |
+| 44 | `q7_od_selfjoin` | `duckdb_native` | warm | 3,873 | 39.3 | 39.5 | 96.5 | 1.02 | — |
+| 45 | `q7_od_selfjoin` | `local_parquet_flat` | cold | 3,873 | 88.2 | 90.8 | 0.1 | 0.98 | — |
+| 46 | `q7_od_selfjoin` | `local_parquet_flat` | warm | 3,873 | 83.9 | 93.0 | 0.1 | 0.98 | — |
+| 47 | `q7_od_selfjoin` | `local_parquet_hive` | cold | 3,873 | 91.3 | 99.4 | 0.1 | 0.54 | — |
+| 48 | `q7_od_selfjoin` | `local_parquet_hive` | warm | 3,873 | 121.8 | 162.7 | 0.1 | 0.55 | — |
+| 49 | `q8_needle` | `duckdb_native` | cold | 0 | 2.5 | 2.5 | 6.0 | 1.02 | — |
+| 50 | `q8_needle` | `duckdb_native` | warm | 0 | 1.1 | 1.2 | 6.0 | 1.02 | — |
+| 51 | `q8_needle` | `local_parquet_flat` | cold | 0 | 65.7 | 73.8 | 0.1 | 1.02 | — |
+| 52 | `q8_needle` | `local_parquet_flat` | warm | 0 | 68.3 | 79.3 | 0.1 | 1.02 | — |
+| 53 | `q8_needle` | `local_parquet_hive` | cold | 0 | 129.7 | 199.7 | 0.1 | 0.95 | — |
+| 54 | `q8_needle` | `local_parquet_hive` | warm | 0 | 127.2 | 168.5 | 0.1 | 0.95 | — |
+| 55 | `q9_projection_wide` | `duckdb_native` | cold | 1 | 83.5 | 93.3 | 147.5 | 1.02 | — |
+| 56 | `q9_projection_wide` | `duckdb_native` | warm | 1 | 61.0 | 73.9 | 147.5 | 1.02 | — |
+| 57 | `q9_projection_wide` | `local_parquet_flat` | cold | 1 | 290.6 | 332.7 | 0.2 | 1.02 | — |
+| 58 | `q9_projection_wide` | `local_parquet_flat` | warm | 1 | 244.7 | 266.3 | 0.2 | 1.02 | — |
+| 59 | `q9_projection_wide` | `local_parquet_hive` | cold | 1 | 506.1 | 656.6 | 0.2 | 0.98 | — |
+| 60 | `q9_projection_wide` | `local_parquet_hive` | warm | 1 | 423.7 | 543.6 | 0.2 | 0.98 | — |
 
-<sub>"Cold" = a fresh DuckDB connection per trial; the macOS page cache is NOT purged (that requires `sudo purge`, which is off by default for reproducibility). Warm = same connection, post-warmup. p50/p95 over 7 repeats after 2 warmups. **`Bytes read` is NOT comparable across backends here.** It is taken verbatim from DuckDB 1.5.5's detailed profile, and that profile populates a scan-bytes counter for the native table scan but not for the Parquet reader — so the Parquet rows report a near-zero figure that is a gap in the instrumentation, not evidence of pruning. It is published as measured, with this caveat, rather than silently replaced by `os.path.getsize`, which would have been a different quantity wearing the same label. See [docs/benchmark-methodology.md](docs/benchmark-methodology.md).</sub>
+<sub>The RSS field is a monotonic process-wide high-water mark from `ru_maxrss`: it includes every earlier cell in the same benchmark process and is **not a per-query peak**. Trials run id `20260725T203211Z-773778ef` · raw observations `reports/benchmarks/published_trials.jsonl` (539 lines, sha256 `f63ac6ee011ee8c13567ac3cded21b6c5aeb05917721990551c585bfb13e8015`) · commit `c46e7f2`.</sub>
+
+<sub>"Cold" = a fresh DuckDB connection per trial; the macOS page cache is NOT purged (that requires `sudo purge`, which is off by default for reproducibility). Warm = same connection, post-warmup. p50/p95 over 7 repeats after 2 warmups. The RSS column is a cumulative process high-water mark and is not a per-query peak. **`Bytes read` is NOT comparable across backends here.** It is taken verbatim from DuckDB 1.5.5's detailed profile, and that profile populates a scan-bytes counter for the native table scan but not for the Parquet reader — so the Parquet rows report a near-zero figure that is a gap in the instrumentation, not evidence of pruning. It is published as measured, with this caveat, rather than silently replaced by `os.path.getsize`, which would have been a different quantity wearing the same label. See [docs/benchmark-methodology.md](docs/benchmark-methodology.md).</sub>
 
 ### Table 3 — Ablations, with mechanical verdicts
 
@@ -114,23 +116,23 @@ what was actually executed, and the scope is named on every table.
 
 | Ablation | Variant | Median (ms) | Δ vs control (ms) | Δ (%) | 95% CI of Δ | Bytes read (MB) | On-disk (GB) | **Verdict** |
 |---|---|---:|---:|---:|---|---:|---:|---|
-| `a1_partition_pruning` | flat, no partition keys (control) | 37.8 | — | — | — | 0.0 | 0.85 | control |
-| `a1_partition_pruning` | hive service=/year=/month= | 32.5 | -5.3 | -14.0% | [-12.0, +2.3] | 0.1 | 0.85 | **NULL** |
-| `a5_projection` | wide projection, 13 columns (control) | 356.4 | — | — | — | 0.2 | — | control |
-| `a5_projection` | narrow projection, 2 columns | 35.2 | -321.2 | -90.1% | [-340.9, -307.4] | 0.1 | — | **WIN** |
-| `a6_threads` | threads=1 | 162.7 | — | — | — | 0.1 | — | control |
-| `a6_threads` | threads=2 | 88.3 | -74.4 | -45.7% | [-81.7, -66.3] | 0.1 | — | **WIN** |
-| `a6_threads` | threads=4 | 58.6 | -104.1 | -64.0% | [-117.5, -99.7] | 0.1 | — | **WIN** |
-| `a6_threads` | threads=8 | 33.3 | -129.4 | -79.6% | [-133.8, -124.4] | 0.1 | — | **WIN** |
-| `a6_threads` | threads=10 | 28.5 | -134.2 | -82.5% | [-137.6, -126.0] | 0.1 | — | **WIN** |
-| `a2_compression` | zstd | 7.1 | — | — | — | 0.0 | 0.14 | control |
-| `a2_compression` | snappy | 7.9 | 0.8 | +11.5% | [-3.7, +2.2] | 0.0 | 0.22 | **NULL** |
-| `a2_compression` | uncompressed | 7.6 | 0.5 | +7.5% | [-3.4, +2.9] | 0.0 | 0.26 | **NULL** |
-| `a3_row_group_size` | row_group_size=122,880 | 16.9 | -65.1 | -79.4% | [-79.9, -53.7] | 0.1 | 0.14 | **WIN** |
-| `a3_row_group_size` | row_group_size=1,000,000 | 82.0 | — | — | — | 0.0 | 0.14 | control |
-| `a3_row_group_size` | row_group_size=10,000,000 | 308.4 | 226.3 | +275.9% | [+172.0, +648.9] | 0.0 | 0.14 | **REGRESSION** |
-| `a4_sort_within_partition` | insertion order (control) | 90.7 | — | — | — | 0.0 | 0.14 | control |
-| `a4_sort_within_partition` | sorted on pu_location_id | 102.6 | 11.8 | +13.0% | [-27.3, +26.7] | 0.0 | 0.15 | **NULL** |
+| `a1_partition_pruning` | flat, no partition keys (control) | 25.2 | — | — | — | 0.0 | 0.85 | control |
+| `a1_partition_pruning` | hive service=/year=/month= | 21.8 | -3.4 | -13.5% | [-4.4, -2.4] | 0.1 | 0.85 | **WIN** |
+| `a5_projection` | wide projection, 13 columns (control) | 231.0 | — | — | — | 0.2 | — | control |
+| `a5_projection` | narrow projection, 2 columns | 21.7 | -209.3 | -90.6% | [-236.1, -169.3] | 0.1 | — | **WIN** |
+| `a6_threads` | threads=1 | 119.9 | — | — | — | 0.1 | — | control |
+| `a6_threads` | threads=2 | 63.1 | -56.8 | -47.4% | [-64.2, -53.6] | 0.1 | — | **WIN** |
+| `a6_threads` | threads=4 | 38.3 | -81.6 | -68.0% | [-88.4, -78.6] | 0.1 | — | **WIN** |
+| `a6_threads` | threads=8 | 30.5 | -89.4 | -74.5% | [-101.3, -85.5] | 0.1 | — | **WIN** |
+| `a6_threads` | threads=10 | 23.9 | -96.0 | -80.1% | [-102.6, -92.9] | 0.1 | — | **WIN** |
+| `a2_compression` | zstd | 6.6 | — | — | — | 0.0 | 0.14 | control |
+| `a2_compression` | snappy | 4.8 | -1.8 | -27.2% | [-2.3, -1.2] | 0.0 | 0.22 | **WIN** |
+| `a2_compression` | uncompressed | 4.2 | -2.4 | -35.8% | [-3.0, -1.6] | 0.0 | 0.26 | **WIN** |
+| `a3_row_group_size` | row_group_size=122,880 | 10.0 | -47.2 | -82.6% | [-49.1, -45.0] | 0.1 | 0.14 | **WIN** |
+| `a3_row_group_size` | row_group_size=1,000,000 | 57.1 | — | — | — | 0.0 | 0.14 | control |
+| `a3_row_group_size` | row_group_size=10,000,000 | 158.9 | 101.7 | +178.0% | [+96.5, +115.8] | 0.0 | 0.14 | **REGRESSION** |
+| `a4_sort_within_partition` | insertion order (control) | 55.4 | — | — | — | 0.0 | 0.14 | control |
+| `a4_sort_within_partition` | sorted on pu_location_id | 59.4 | 4.0 | +7.2% | [+2.1, +17.4] | 0.0 | 0.15 | **REGRESSION** |
 
 <sub>`Verdict` is computed from the bootstrap 95% CI of Δ and nothing else: **NULL** iff the interval contains 0, **REGRESSION** iff it lies entirely on the worse side. A NULL verdict is a passing outcome and a publishable finding.</sub>
 
@@ -163,24 +165,28 @@ what was actually executed, and the scope is named on every table.
 
 | Operation | Partitions touched | Rows written | Wall-clock (s) | Peak RSS (GB) | Row count after | Idempotent? |
 |---|---:|---:|---:|---:|---:|---|
-| initial build (3 partitions) | 3 | 24,240,359 | 0.0 | 0.00 | 24,240,359 | yes |
-| re-run, nothing changed upstream | 0 | 0 | 0.5 | 0.15 | 24,240,359 | yes |
-| orphaned .tmp files after the re-run | 0 | 0 | 0.0 | 0.00 | 0 | yes |
+| initial build (3 partitions) [1] | 3 | 24,240,359 | — | — | 24,240,359 | yes |
+| re-run 1, nothing changed upstream | 0 | 0 | 1.0 | 0.15 | 24,240,359 | yes |
+| re-run 2, nothing changed upstream | 0 | 0 | 0.7 | 0.15 | 24,240,359 | yes |
+
+[1] This script does not execute the initial build, so its wall-clock and peak RSS were not measured. Row counts are carried from the recorded build.
+
+Filesystem assertion — orphaned .tmp files after the re-run: observed 0, expected 0 (PASS). This is a filesystem assertion, not an executed operation, so it has no operation wall-clock, RSS, rows-written, or lake row-count measurement.
 
 ### Table 6 — Analytical findings
 
 
 
-| Question | Metric | Pre-period | Post-period | Δ | Δ (%) | Caveat |
-|---|---|---:|---:|---:|---:|---|
-| Q1 where and when is demand? | busiest pickup zone (LaGuardia Airport, Queens) | — | 550,537 trips | — | — | single month at this scope; ranking may not hold across seasons |
-| Q1 where and when is demand? | trips in the busiest hour of day vs the quietest | hour 04: 349,796 | hour 18: 1,433,175 | 1,083,379 | +309.72% | hour-of-day totals aggregated over the whole scope; not a time series |
-| Q2 what changed with the CBD congestion charge? | share of trips carrying a nonzero CBD fee | 0.00% (the charge did not exist before 2025-01-05) | 40.43% of 24,171,426 | 9,772,321 trips | — | the whole scope is post-effective-date, so the 'pre' figure is the charge's non-existence, not a measured comparison period. descriptive difference only; no control group, no seasonality adjustment. NOT a causal estimate. |
-| Q2 what changed with the CBD congestion charge? | average total fare, CBD-charged vs not charged | $26.99 (no CBD fee) | $43.67 (CBD fee charged) | $+16.68 | +61.78% | CBD-charged trips are longer and more central by selection, so this gap is mostly trip composition and NOT the fee. descriptive difference only; no control group, no seasonality adjustment. NOT a causal estimate. |
-| Q2 what changed with the CBD congestion charge? | CBD fee revenue collected in the scope | $0.00 | $12,312,335.75 | $12,312,335.75 | — | sum of a published per-trip fee column; descriptive difference only; no control group, no seasonality adjustment. NOT a causal estimate. |
-| Q3 what share of an fhvhv fare reaches the driver? | driver_pay / total_amount over 19,868,009 fhvhv trips | — | 61.63% | — | — | the fhvhv total is DERIVED from published components (the feed has no total_amount column), so the denominator is arithmetic, not a published figure. yellow and green publish no driver_pay at all and are excluded rather than counted as zero. |
+| Question | Metric | Observed result | Δ | Δ (%) | Caveat |
+|---|---|---|---:|---:|---|
+| Q1 where and when is demand? | busiest pickup zone (LaGuardia Airport, Queens) | 550,537 trips | — | — | single month at this scope; ranking may not hold across seasons |
+| Q1 where and when is demand? | trips in the busiest hour of day vs the quietest | busiest — hour 18: 1,433,175; quietest — hour 04: 349,796 | 1,083,379 | +309.72% | hour-of-day totals aggregated over the whole scope; not a time series |
+| Q2 observed CBD congestion-charge metrics | share of trips carrying a nonzero CBD fee (9,772,321 trips) | 40.43% of 24,171,426 | — | — | Only June 2025 is observed, entirely after the charge took effect; no pre-period exists in this lake. No control group or seasonality adjustment is available. This is descriptive only, NOT a causal estimate. |
+| Q2 observed CBD congestion-charge metrics | average total fare, CBD-charged vs not charged | CBD-charged trips — $43.67 (CBD fee charged); CBD-uncharged trips — $26.99 (no CBD fee) | $+16.68 | +61.78% | The charged and uncharged groups differ in trip length and geography by selection; selection bias prevents attributing their fare gap to the fee. Only June 2025 is observed, entirely after the charge took effect; no pre-period exists in this lake. No control group or seasonality adjustment is available. This is descriptive only, NOT a causal estimate. |
+| Q2 observed CBD congestion-charge metrics | CBD fee revenue collected in the scope | $12,312,335.75 | — | — | Sum of a published per-trip fee column. Only June 2025 is observed, entirely after the charge took effect; no pre-period exists in this lake. No control group or seasonality adjustment is available. This is descriptive only, NOT a causal estimate. |
+| Q3 what share of an fhvhv fare reaches the driver? | driver_pay / total_amount over 19,868,009 fhvhv trips | 61.63% | — | — | the fhvhv total is DERIVED from published components (the feed has no total_amount column), so the denominator is arithmetic, not a published figure. yellow and green publish no driver_pay at all and are excluded rather than counted as zero. |
 
-<sub>Every row carries a caveat because every row is a **descriptive** pre/post difference. There is no control group and no seasonality adjustment, so none of these is a causal estimate.</sub>
+<sub>Every row carries a caveat. The congestion block observes only June 2025, entirely after the charge took effect, so it contains no pre-period and makes no causal estimate. Its only two-group result is explicitly labelled CBD-charged trips versus CBD-uncharged trips, with selection bias stated in the row.</sub>
 
 ## Method
 
@@ -198,12 +204,9 @@ what was actually executed, and the scope is named on every table.
 
 ## What did NOT work
 
-1. **a1_partition_pruning / hive service=/year=/month= — NULL.** Median 32.5 ms against a control, Δ -5.3 ms with a 95% CI of [-12.0, +2.3] ms. The interval contains zero, so the verdict is NULL. Hypothesis stated before measuring: *WIN, and visible in bytes_read rather than only in wall time: with keys in the path DuckDB can skip whole files, while the flat layout must open each one to discover it does not match.*
-2. **a2_compression / snappy — NULL.** Median 7.9 ms against a control, Δ 0.8 ms with a 95% CI of [-3.7, +2.2] ms. The interval contains zero, so the verdict is NULL. Hypothesis stated before measuring: *NULL on wall time despite a real size difference: on fast NVMe this workload is I/O-bandwidth-bound, not decode-bound.*
-3. **a2_compression / uncompressed — NULL.** Median 7.6 ms against a control, Δ 0.5 ms with a 95% CI of [-3.4, +2.9] ms. The interval contains zero, so the verdict is NULL. Hypothesis stated before measuring: *NULL on wall time despite a real size difference: on fast NVMe this workload is I/O-bandwidth-bound, not decode-bound.*
-4. **a4_sort_within_partition / sorted on pu_location_id — NULL.** Median 102.6 ms against a control, Δ 11.8 ms with a 95% CI of [-27.3, +26.7] ms. The interval contains zero, so the verdict is NULL. Hypothesis stated before measuring: *NULL. min/max statistics on a 265-value integer column already prune effectively, so clustering adds little; and the needle predicate is on total_amount, not on the sort key.*
-5. **a3_row_group_size / row_group_size=10,000,000 — REGRESSION.** Δ 226.3 ms, 95% CI [+172.0, +648.9] ms. The variant is measurably *worse*. Hypothesis before measuring: *smaller row groups WIN on the needle query, because min/max statistics are per row group and finer groups skip more. Expected to be irrelevant for the other seven queries, which is why only Q8 is measured here.*
-6. **DuckDB 1.5.5's profiler does not report scan bytes for the Parquet reader.** The `Bytes read` column exists precisely to prove that partition pruning and projection pushdown fired, and for `duckdb_native` it does: 147.2 MB on Q3 against 6.0 MB on Q8. For the two Parquet backends the same detailed profile reports a near-zero figure. That is a gap in the instrumentation, not a measurement of pruning, and it means the cross-backend bytes comparison this benchmark was designed around is **not available** at this DuckDB version. The numbers are published as measured with that caveat, rather than substituting `os.path.getsize` — which is a different quantity and would have worn the same column heading.
-7. **A row-wise composite dbt key was replaced with one scalar key.** `incremental_strategy='delete+insert'` with `unique_key=['service','year','month']` makes dbt-duckdb emit a row-wise tuple `IN` against the incoming batch. Replacing it with one pre-computed VARCHAR `partition_key` turns the same DELETE into a single-column mark join. Same grain, same semantics.
-8. **The published sweep contains 3 backends x 10 queries; `remote_httpfs` is absent.** The harness supports that backend, but it was not run in the published sweep. No remote latency result is inferred or estimated.
-9. **The `full` 159-file scope has NOT been executed.** Every published number in this document comes from the scope named at the top. The `full` scope exists in `cfg/scope_full.yaml` and is a flag away, but publishing its numbers before running it would be exactly the failure this repository is built to avoid.
+1. **a3_row_group_size / row_group_size=10,000,000 — REGRESSION.** Δ 101.7 ms, 95% CI [+96.5, +115.8] ms. The variant is measurably *worse*. Hypothesis before measuring: *smaller row groups WIN on the needle query, because min/max statistics are per row group and finer groups skip more. Expected to be irrelevant for the other seven queries, which is why only Q8 is measured here.*
+2. **a4_sort_within_partition / sorted on pu_location_id — REGRESSION.** Δ 4.0 ms, 95% CI [+2.1, +17.4] ms. The variant is measurably *worse*. Hypothesis before measuring: *NULL. min/max statistics on a 265-value integer column already prune effectively, so clustering adds little; and the needle predicate is on total_amount, not on the sort key.*
+3. **DuckDB 1.5.5's profiler does not report scan bytes for the Parquet reader.** The `Bytes read` column exists precisely to prove that partition pruning and projection pushdown fired, and for `duckdb_native` it does: 147.2 MB on Q3 against 6.0 MB on Q8. For the two Parquet backends the same detailed profile reports a near-zero figure. That is a gap in the instrumentation, not a measurement of pruning, and it means the cross-backend bytes comparison this benchmark was designed around is **not available** at this DuckDB version. The numbers are published as measured with that caveat, rather than substituting `os.path.getsize` — which is a different quantity and would have worn the same column heading.
+4. **A row-wise composite dbt key was replaced with one scalar key.** `incremental_strategy='delete+insert'` with `unique_key=['service','year','month']` makes dbt-duckdb emit a row-wise tuple `IN` against the incoming batch. Replacing it with one pre-computed VARCHAR `partition_key` turns the same DELETE into a single-column mark join. Same grain, same semantics.
+5. **The published sweep contains 3 backends x 10 queries; `remote_httpfs` is absent.** The harness supports that backend, but it was not run in the published sweep. No remote latency result is inferred or estimated.
+6. **The `full` 159-file scope has NOT been executed.** Every published number in this document comes from the scope named at the top. The `full` scope exists in `cfg/scope_full.yaml` and is a flag away, but publishing its numbers before running it would be exactly the failure this repository is built to avoid.

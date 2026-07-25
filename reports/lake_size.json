@@ -12,7 +12,7 @@
     },
     {
       "relation": "fct_data_quality",
-      "rows": 117,
+      "rows": 195,
       "schema": "gold"
     },
     {
@@ -129,8 +129,8 @@
       "partitions": 3
     },
     "catalogue": {
-      "bytes": 5245775872,
-      "gb": 4.8855,
+      "bytes": 5241843712,
+      "gb": 4.8818,
       "partitions": 0
     },
     "gold": {
@@ -139,22 +139,23 @@
       "partitions": 0
     },
     "silver": {
-      "bytes": 913091570,
+      "bytes": 913091569,
       "gb": 0.8504,
       "partitions": 3
     }
   },
   "run_meta": {
     "cpu_count": 10,
-    "generated_at": "2026-07-25T18:38:58+00:00",
-    "git_sha": "8694681",
+    "generated_at": "2026-07-25T19:48:02+00:00",
+    "git_dirty": false,
+    "git_sha": "128cf36",
     "in_container": false,
     "platform": "Darwin arm64",
     "python": "3.12.13",
-    "run_id": "20260725T183858Z-2a200457",
+    "run_id": "20260725T194802Z-bb61810b",
     "scope": "n/a",
     "stage": "lake_size"
   },
-  "total_bytes": 6728802111,
-  "total_gb": 6.2667
+  "total_bytes": 6724869950,
+  "total_gb": 6.263
 }

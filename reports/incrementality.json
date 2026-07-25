@@ -1,55 +1,108 @@
 {
-  "manifest_state_after": {
-    "SKIPPED_UNCHANGED": 3
-  },
+  "all_partitions_skipped_on_each_rerun": [
+    true,
+    true
+  ],
+  "manifest_state_after_each_rerun": [
+    {
+      "SKIPPED_UNCHANGED": 3
+    },
+    {
+      "SKIPPED_UNCHANGED": 3
+    }
+  ],
   "manifest_state_before": {
     "VERIFIED": 3
   },
   "operations": [
     {
       "idempotent": true,
+      "measurement_status": "not_measured",
+      "not_measured_fields": [
+        "wall_seconds",
+        "peak_rss_gb"
+      ],
+      "not_measured_reason": "This script does not execute the initial build, so its wall-clock and peak RSS were not measured. Row counts are carried from the recorded build.",
       "note": "row count and footprint carried from the recorded build; this script does not re-land from scratch, because doing so would re-download the scope",
       "operation": "initial build (3 partitions)",
+      "operation_type": "operation",
       "partitions_touched": 3,
-      "peak_rss_gb": 0.0,
+      "peak_rss_gb": null,
       "row_count_after": 24240359,
       "rows_written": 24240359,
-      "wall_seconds": 0.0
+      "wall_seconds": null
     },
     {
+      "all_partitions_skipped": true,
       "idempotent": true,
-      "note": "every partition resolved to SKIPPED_UNCHANGED because its etag matched the manifest. This is the row that proves the pipeline is idempotent.",
-      "operation": "re-run, nothing changed upstream",
+      "measurement_status": "measured",
+      "note": "every partition had a terminal manifest state, a present parquet file, and an etag matching upstream; the consecutive rows jointly prove idempotency from VERIFIED and SKIPPED_UNCHANGED",
+      "operation": "re-run 1, nothing changed upstream",
+      "operation_type": "operation",
+      "partitions_expected": 3,
       "partitions_touched": 0,
-      "peak_rss_gb": 0.1504,
+      "peak_rss_gb": 0.1499,
       "row_count_after": 24240359,
       "rows_written": 0,
-      "wall_seconds": 0.527
+      "wall_seconds": 0.989
     },
     {
+      "all_partitions_skipped": true,
       "idempotent": true,
-      "note": "atomic publish means a torn parquet file is never observable; a surviving .tmp would disprove that",
-      "operation": "orphaned .tmp files after the re-run",
+      "measurement_status": "measured",
+      "note": "every partition had a terminal manifest state, a present parquet file, and an etag matching upstream; the consecutive rows jointly prove idempotency from VERIFIED and SKIPPED_UNCHANGED",
+      "operation": "re-run 2, nothing changed upstream",
+      "operation_type": "operation",
+      "partitions_expected": 3,
       "partitions_touched": 0,
-      "peak_rss_gb": 0.0,
-      "row_count_after": 0,
+      "peak_rss_gb": 0.1499,
+      "row_count_after": 24240359,
       "rows_written": 0,
-      "wall_seconds": 0.0
+      "wall_seconds": 0.679
+    },
+    {
+      "expected_count": 0,
+      "idempotent": true,
+      "measurement_status": "not_measured",
+      "not_measured_fields": [
+        "partitions_touched",
+        "rows_written",
+        "wall_seconds",
+        "peak_rss_gb",
+        "row_count_after"
+      ],
+      "not_measured_reason": "This is a filesystem assertion, not an executed operation, so it has no operation wall-clock, RSS, rows-written, or lake row-count measurement.",
+      "note": "atomic publish means a torn parquet file is never observable; a surviving .tmp would disprove that",
+      "observed_count": 0,
+      "operation": "orphaned .tmp files after the re-run",
+      "operation_type": "filesystem_assertion",
+      "partitions_touched": null,
+      "peak_rss_gb": null,
+      "row_count_after": null,
+      "rows_written": null,
+      "wall_seconds": null
     }
   ],
   "orphan_tmp_files": 0,
-  "rows_written_on_rerun": 0,
+  "rows_written_on_each_rerun": [
+    0,
+    0
+  ],
   "run_meta": {
     "cpu_count": 10,
-    "generated_at": "2026-07-25T06:51:10+00:00",
-    "git_sha": "fd8cd8f",
+    "generated_at": "2026-07-25T19:47:55+00:00",
+    "git_dirty": false,
+    "git_sha": "128cf36",
     "in_container": false,
     "platform": "Darwin arm64",
     "python": "3.12.13",
-    "run_id": "20260725T065110Z-5b2224db",
+    "run_id": "20260725T194755Z-0cdc1a99",
     "scope": "smoke",
     "stage": "measure_incrementality"
   },
-  "silver_rows_after": 24240359,
+  "silver_rows_after_each_rerun": [
+    24240359,
+    24240359
+  ],
   "silver_rows_before": 24240359
 }
