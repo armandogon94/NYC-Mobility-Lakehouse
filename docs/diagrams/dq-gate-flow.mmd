@@ -1,0 +1,14 @@
+flowchart TB
+    s[("silver partition")] --> fan["14-rule evaluation<br/>dq/rules.py — pure predicates, one scan"]
+    fan --> sev{"severity?"}
+    sev -->|WARN| rec[("gold.fct_data_quality<br/>rule × service × partition<br/>fail_rate · run_id · git_sha")]
+    rec --> cont["build continues"]
+    sev -->|ERROR| q[("gold.quarantine_trip<br/>routed, NEVER deleted")]
+    q --> mark["partition marked failed"]
+    mark --> thr{"partition fail_rate above<br/>cfg/dq_rules.yaml threshold?"}
+    thr -->|yes| halt["BUILD HALTS"]
+    thr -->|no| cont
+    inv{{"accounting invariant, asserted in tests:<br/>count fct_trip + count quarantine_trip == count silver"}}
+    q --- inv
+    rec --> trend["trend figures · make figures"]
+    rec --> checks["Dagster asset_check surface"]

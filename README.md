@@ -537,7 +537,7 @@ sequenceDiagram
     H->>D: separate unrecorded run with profiling on, for bytes_read
     J->>H: aggregate to p50 · p95 · bootstrap 95% CI
     H->>H: verdict = WIN or NULL or REGRESSION, from the CI vs 0
-    Note over C: NOT purged by default — sudo purge required;<br/>therefore cold means cold connection, WARM OS cache
+    Note over C: NOT purged by default. sudo purge required,<br/>so cold means cold connection with a WARM OS cache
     Note over H,J: NOT controlled: thermal state, background processes,<br/>network variance on the remote backend
 ```
 

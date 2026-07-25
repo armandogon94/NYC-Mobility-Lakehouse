@@ -1,0 +1,14 @@
+flowchart LR
+    pred["WHERE service='fhvhv'<br/>AND year=2025 AND month=06"]
+    subgraph lake["lake/silver at SCOPE=smoke — 3 files"]
+        f1["service=yellow/year=2025/month=06"]:::pruned
+        f2["service=green/year=2025/month=06"]:::pruned
+        f3["service=fhvhv/year=2025/month=06"]:::kept
+    end
+    pred --> lake
+    f3 --> rg["inside the surviving file:<br/>row-group min/max on pickup_ts"]
+    rg --> out["files scanned: 1 of 3<br/>MEASURED delta: -5.3 ms<br/>95% CI -12.0 to +2.3 ms<br/>verdict: NULL"]
+    note["Pruning 3 files to 1 is not enough to pay<br/>for itself. Ablation A1 returned NULL at this<br/>scope, and the value of pruning is a function<br/>of partition COUNT. At SCOPE=full the same<br/>predicate prunes 159 files to 1."]
+    out -.-> note
+    classDef pruned fill:#eeeeee,stroke:#bbbbbb,color:#999999
+    classDef kept stroke-width:3px

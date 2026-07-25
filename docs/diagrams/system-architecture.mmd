@@ -1,0 +1,26 @@
+flowchart LR
+    src[("CloudFront remote Parquet<br/>d37ci6vzurychx.cloudfront.net<br/>159 files · 3 services")]
+
+    subgraph write["write path — owns the network"]
+        ing["ingestion/<br/>urls · probe · landing · retry"]
+        bronze[("bronze/<br/>hive service=/year=/month=<br/>24,240,359 rows · 0.53 GB")]
+        silver[("silver/<br/>UNIFIED_TRIP_SCHEMA · 16 cols<br/>24,240,359 rows · 0.85 GB")]
+    end
+
+    subgraph ctrl["control plane"]
+        man[("meta._ingest_manifest<br/>etag · state · rows_landed")]
+    end
+
+    subgraph read["read path — gold only, read-only conn"]
+        dbtx["dbt<br/>staging → intermediate → marts"]
+        gold[("gold/<br/>5 marts + fct_data_quality<br/>fct_trip 24,171,426 rows")]
+        dash["dashboard/ · Streamlit :3260"]
+        rep["reports/ · RESULTS.md · summary.json"]
+    end
+
+    src -->|"threads=1 · sleep>=5s · max-files-per-run"| ing
+    ing --> bronze --> silver --> dbtx --> gold
+    gold --> dash
+    gold --> rep
+    ing -.->|"upsert state"| man
+    man -.->|"SKIPPED_UNCHANGED / re-land on etag change"| ing
