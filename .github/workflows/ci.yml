@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # CI is offline BY CONTRACT. SCOPE=ci points at the committed 3,000-row sample
+  # and no job in this file may reach d37ci6vzurychx.cloudfront.net (AC-2).
+  SCOPE: ci
+  LAKE_PATH: data/lake
+  DUCKDB_MEMORY_LIMIT: 4GB
+  DUCKDB_THREADS: 2
+  PYTHONHASHSEED: "0"
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        python-version: ["3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python ${{ matrix.python-version }}
+        run: uv python install ${{ matrix.python-version }}
+
+      - name: Assert the lockfile is current
+        run: uv lock --check # a drifted lock is a failure, not a warning
+
+      - name: Sync (frozen)
+        run: uv sync --frozen --all-extras
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Format check
+        run: uv run ruff format --check .
+
+      - name: Types
+        run: uv run mypy --strict cfg ingestion lakehouse dq bench
+
+      - name: Tests + coverage gate on the pure-logic core
+        run: |
+          uv run pytest -q \
+            --cov=ingestion --cov=lakehouse --cov=dq --cov=bench \
+            --cov-report=term-missing --cov-fail-under=70
+
+      - name: PRAGMAs are set in exactly one place (AC-4 / conflict C2)
+        run: |
+          hits=$(grep -rl "memory_limit" --include='*.py' \
+                   cfg ingestion lakehouse dq bench dashboard orchestration || true)
+          echo "files mentioning memory_limit: $hits"
+          if [ "$hits" != "lakehouse/session.py" ]; then
+            echo "::error::memory_limit must be written in lakehouse/session.py only"; exit 1
+          fi
+
+      - name: Smoke pipeline on the committed sample (< 90 s, offline)
+        run: |
+          uv run python 00_bootstrap.py --scope ci
+          uv run python 01_ingest_bronze.py --scope ci
+          uv run python 02_build_silver.py --scope ci
+          uv run python 03_data_quality.py --scope ci
+          uv run python 06_report.py --scope ci --dry-run
+
+      - name: dbt build (ci target)
+        working-directory: dbt
+        env:
+          DBT_TARGET: ci
+        run: |
+          uv run dbt deps
+          uv run dbt build --target ci
+
+      - name: Assert CI never touched the upstream host
+        run: |
+          # Belt-and-braces on top of the autouse socket fixture in
+          # tests/conftest.py: no CI-scoped code path may name CloudFront.
+          if grep -RIn "d37ci6vzurychx" --include='*.py' cfg tests | grep -v "scope_ci"; then
+            echo "::error::CI-scoped code path references the remote host"; exit 1
+          fi
+
+      - name: Headline numbers are file-derived, never typed
+        run: uv run python scripts/check_numbers.py
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: nyc-mobility-lakehouse:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      # NOTE: benchmarks are deliberately NOT run here. Docker-on-Mac and CI
+      # runner I/O are not comparable to host-native and would poison the
+      # published numbers. See docs/adr/0007-benchmarks-run-on-host-not-in-docker.md
+
+  verify-fresh-clone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [quality]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the verifier clones this checkout
+      - uses: astral-sh/setup-uv@v5
+      - name: Fresh-clone quickstart (Appendix A4)
+        run: ./scripts/verify_fresh_clone.sh

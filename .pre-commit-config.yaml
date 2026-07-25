@@ -1,0 +1,52 @@
+# Local pre-commit mirrors what CI runs, so a failure is found in 3 seconds
+# rather than in 8 minutes.
+#   uv run pre-commit install
+default_language_version:
+  python: python3.12
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-added-large-files
+        args: [--maxkb=2048] # data/sample/ is ~1.5 MB; the lake must never be committed
+      - id: check-merge-conflict
+      - id: check-yaml
+        exclude: ^dbt/(profiles|packages)\.yml$
+      - id: check-toml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: mixed-line-ending
+      - id: no-commit-to-branch
+        args: [--branch, main]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.13.3
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v1.18.2
+    hooks:
+      - id: mypy
+        args: [--strict]
+        files: ^(cfg|ingestion|lakehouse|dq|bench)/
+        additional_dependencies: [pydantic>=2.11, types-pyyaml, structlog]
+
+  - repo: https://github.com/Yelp/detect-secrets
+    rev: v1.5.0
+    hooks:
+      - id: detect-secrets
+        args: [--baseline, .secrets.baseline]
+        exclude: ^(uv\.lock|data/sample/.*|dbt/seeds/.*)$
+
+  - repo: local
+    hooks:
+      - id: no-hand-typed-numbers
+        name: README numbers must come from reports/scale.json
+        entry: python scripts/check_numbers.py
+        language: system
+        files: ^(README\.md|reports/scale\.json)$
+        pass_filenames: false

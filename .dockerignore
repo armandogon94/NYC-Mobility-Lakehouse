@@ -1,0 +1,32 @@
+# A reference repo in this portfolio bakes 43 MB of CSV into its image. This file
+# is why that does not happen here: the build context is code and config only.
+.git
+.github
+.venv
+.mypy_cache
+.pytest_cache
+.ruff_cache
+__pycache__
+*.pyc
+.DS_Store
+
+# The lake is a runtime volume, never an image layer.
+data/lake
+data/.duckdb_tmp
+*.duckdb
+*.duckdb.wal
+
+# Reports and figures are produced by the container, not shipped into it.
+reports/benchmarks/raw
+reports/figures
+
+# dbt build artifacts
+dbt/target
+dbt/dbt_packages
+dbt/logs
+
+# Local operational state
+.dagster_home
+.env
+logs
+docs/images

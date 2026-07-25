@@ -1,0 +1,171 @@
+"""Run provenance: git SHA, run id, peak RSS, and the JSON writer for reports.
+
+Every published number in this repo is traceable to a JSON artifact, and every
+JSON artifact carries the run metadata that produced it. That is the mechanism
+behind the rule that ``06_report.py`` is the only writer of README numbers: a
+number without a ``run_meta`` block cannot have come from a pipeline stage.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import platform
+import resource
+import subprocess
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import structlog
+
+log = structlog.get_logger(__name__)
+
+_BYTES_PER_GB = 1024**3
+
+
+def configure_logging(level: str = "INFO") -> None:
+    """Configure structlog once, for the whole process.
+
+    Library code logs through structlog and never calls :func:`print`; ruff rule
+    ``T201`` enforces that. The numbered stages at the repo root are the only
+    modules allowed to print, because their stdout *is* the operator interface.
+
+    Parameters
+    ----------
+    level
+        Minimum level name, e.g. ``INFO`` or ``DEBUG``.
+    """
+    import logging
+
+    numeric = getattr(logging, level.upper(), logging.INFO)
+    structlog.configure(
+        processors=[
+            structlog.contextvars.merge_contextvars,
+            structlog.processors.add_log_level,
+            structlog.processors.TimeStamper(fmt="%H:%M:%S", utc=True),
+            structlog.dev.ConsoleRenderer(colors=False),
+        ],
+        wrapper_class=structlog.make_filtering_bound_logger(numeric),
+        cache_logger_on_first_use=True,
+    )
+
+
+def peak_rss_gb() -> float:
+    """Peak resident set size of the current process, in GiB.
+
+    ``ru_maxrss`` is reported in **bytes** on macOS and in **kilobytes** on
+    Linux. Getting this wrong is a factor-of-1024 error in a published column,
+    so the platform branch is explicit rather than inferred.
+
+    Returns
+    -------
+    float
+        Peak RSS in GiB.
+    """
+    raw = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    scale = 1 if platform.system() == "Darwin" else 1024
+    return (raw * scale) / _BYTES_PER_GB
+
+
+def git_sha(short: bool = True) -> str:
+    """Return the current commit SHA of the working tree.
+
+    Parameters
+    ----------
+    short
+        Return the abbreviated SHA.
+
+    Returns
+    -------
+    str
+        The SHA, or ``"unknown"`` when git is unavailable (for example inside a
+        container built from a tarball).
+    """
+    argv = ["git", "rev-parse", "--short" if short else "HEAD", "HEAD"]
+    if not short:
+        argv = ["git", "rev-parse", "HEAD"]
+    try:
+        out = subprocess.run(  # noqa: S603 — fixed argv, no shell, no user input
+            argv,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+            cwd=Path(__file__).resolve().parent.parent,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+    return out.stdout.strip() or "unknown"
+
+
+def new_run_id() -> str:
+    """Generate a run identifier.
+
+    Returns
+    -------
+    str
+        ``<UTC timestamp>-<8 hex chars>``, sortable and collision-free.
+    """
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    return f"{stamp}-{uuid.uuid4().hex[:8]}"
+
+
+def run_meta(scope: str, stage: str, **extra: Any) -> dict[str, Any]:
+    """Build the provenance block embedded in every report artifact.
+
+    Parameters
+    ----------
+    scope
+        Scope name the stage ran at.
+    stage
+        Pipeline stage name, e.g. ``count`` or ``ingest_bronze``.
+    **extra
+        Additional key/value pairs to record.
+
+    Returns
+    -------
+    dict
+        Serialisable provenance mapping.
+    """
+    return {
+        "run_id": new_run_id(),
+        "stage": stage,
+        "scope": scope,
+        "git_sha": git_sha(),
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "python": platform.python_version(),
+        "platform": f"{platform.system()} {platform.machine()}",
+        "cpu_count": os.cpu_count(),
+        "in_container": Path("/.dockerenv").exists(),
+        **extra,
+    }
+
+
+def write_json(path: Path, payload: dict[str, Any]) -> Path:
+    """Write a report artifact deterministically.
+
+    Keys are sorted and the file ends with a newline, so re-running a stage
+    produces a byte-identical diff for unchanged data — which is what lets
+    ``docs-drift.yml`` fail on a hand-edit.
+
+    Parameters
+    ----------
+    path
+        Destination file.
+    payload
+        JSON-serialisable mapping.
+
+    Returns
+    -------
+    pathlib.Path
+        The path written.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(payload, indent=2, sort_keys=True, default=str) + "\n"
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+    log.info("report_written", path=str(path), bytes=len(text))
+    return path

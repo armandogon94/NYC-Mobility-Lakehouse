@@ -1,0 +1,83 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# sources.yaml — the upstream contract, per service.
+#
+# Every column name below was read from the live Parquet footers on 2026-07-25
+# (`parquet_schema()` over httpfs, four files, one request each):
+#
+#   yellow 2025-06 -> 20 cols      yellow 2023-06 -> 19 cols  (no cbd_congestion_fee)
+#   green  2025-06 -> 21 cols      fhvhv  2025-06 -> 25 cols
+#
+# The three drift axes are spelled out here rather than lower-cased away,
+# because a reviewer must be able to see them:
+#   1. cbd_congestion_fee exists 2025-01+ only  -> union_by_name=true is mandatory
+#   2. case drift: yellow/green `Airport_fee`, fhvhv `airport_fee`
+#   3. cross-service naming AND semantics: tpep_/lpep_/bare timestamps,
+#      trip_distance vs trip_miles, total_amount vs a derived fhvhv total.
+# ─────────────────────────────────────────────────────────────────────────────
+base_url: "https://d37ci6vzurychx.cloudfront.net/trip-data/"
+
+# Zone dimension: the one legitimately committed dataset (265 zones, 12,331 B).
+# Byte length and sha256 measured 2026-07-25 and asserted by ingestion/zones.py.
+zone_lookup_url: "https://d37ci6vzurychx.cloudfront.net/misc/taxi_zone_lookup.csv"
+zone_lookup_sha256: "1a99e105092230f8620f301edcca7f80d3080642ff404d28ed957d3fa222c8ed"
+zone_lookup_bytes: 12331
+
+services:
+  - service: yellow
+    filename_template: "{service}_tripdata_{year}-{month:02d}.parquet"
+    pickup_col: tpep_pickup_datetime
+    dropoff_col: tpep_dropoff_datetime
+    distance_col: trip_distance
+    total_col: total_amount
+    tip_col: tip_amount
+    airport_fee_col: Airport_fee # capital A — drift axis 2
+    has_passenger_count: true
+    has_driver_pay: false
+    min_valid_date: "2009-01-01"
+
+  - service: green
+    filename_template: "{service}_tripdata_{year}-{month:02d}.parquet"
+    pickup_col: lpep_pickup_datetime
+    dropoff_col: lpep_dropoff_datetime
+    distance_col: trip_distance
+    total_col: total_amount
+    tip_col: tip_amount
+    airport_fee_col: Airport_fee # green has no airport fee column at all; see conform/green.py
+    has_passenger_count: true
+    has_driver_pay: false
+    min_valid_date: "2009-01-01"
+    dropped_cols: [ehail_fee, trip_type]
+    dropped_reason: >-
+      ehail_fee is null in 100% of observed rows and has no yellow/fhvhv analogue;
+      trip_type (street-hail vs dispatch) is green-only and would be null for two
+      of three services, which would make the unified spine lie about coverage.
+      Both are recoverable from bronze, which is byte-faithful.
+
+  - service: fhvhv
+    filename_template: "{service}_tripdata_{year}-{month:02d}.parquet"
+    pickup_col: pickup_datetime
+    dropoff_col: dropoff_datetime
+    distance_col: trip_miles
+    total_col: "" # fhvhv has NO total_amount; conform/fhvhv.py derives it from components
+    tip_col: tips
+    airport_fee_col: airport_fee # lowercase a — drift axis 2
+    has_passenger_count: false # null by construction (DQ rule 14)
+    has_driver_pay: true # fhvhv only
+    min_valid_date: "2019-02-01"
+    dropped_cols:
+      - hvfhs_license_num
+      - dispatching_base_num
+      - originating_base_num
+      - request_datetime
+      - on_scene_datetime
+      - shared_request_flag
+      - shared_match_flag
+      - access_a_ride_flag
+      - wav_request_flag
+      - wav_match_flag
+    dropped_reason: >-
+      Base/licence identifiers and the five boolean flags are fhvhv-only and have
+      no yellow/green analogue; request_datetime and on_scene_datetime describe a
+      dispatch lifecycle the street-hail services do not have. Keeping them would
+      add ten columns that are null for two of three services. All ten survive in
+      bronze unchanged.

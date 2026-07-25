@@ -1,0 +1,137 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# dq_rules.yaml — 14 rules, frozen BEFORE the first backfill.
+#
+# The predicate SQL lives in dq/rules.py (pure, unit-tested against a
+# hand-labelled fixture). This file carries only what a human tunes:
+# severity, applicable services, and the partition fail-rate threshold above
+# which an ERROR-severity breach halts the build.
+#
+# THRESHOLDS ARE A JUDGEMENT CALL AND ARE TREATED AS ONE. Any change to a
+# threshold must be its own commit with a rationale in the message. The failure
+# mode being defended against is loosening thresholds until the data looks
+# clean — which is how a lakehouse ends up publishing that dirty data is clean.
+#
+# `threshold` is the fraction of rows in a (rule, service, partition) cell that
+# may fail before the build halts. ERROR-severity rules route failing rows to
+# gold.quarantine_trip; WARN-severity rules are recorded and trended only.
+# ─────────────────────────────────────────────────────────────────────────────
+rules:
+  - rule_id: pickup_ts_in_file_month
+    description: >-
+      Pickup timestamp falls inside the month the file declares. The 2025 files
+      demonstrably contain trips dated 2007-12, 2008-12 and 2009-01; this rule
+      is the measurement of that, and its fail rate is the headline DQ finding.
+    severity: error
+    services: [yellow, green, fhvhv]
+    threshold: 0.01
+    origin: spec-mandated
+
+  - rule_id: dropoff_after_pickup
+    description: Dropoff timestamp is strictly after the pickup timestamp.
+    severity: error
+    services: [yellow, green, fhvhv]
+    threshold: 0.01
+    origin: spec-mandated
+
+  - rule_id: total_amount_non_negative
+    description: >-
+      Total fare is not negative. Negative totals are real in the feed and are
+      believed to be refunds/adjustments booked as trips; they are recorded, not
+      deleted, because deleting them silently biases every revenue metric.
+    severity: warn
+    services: [yellow, green]
+    threshold: 0.02
+    origin: spec-mandated
+
+  - rule_id: distance_positive_when_fare_positive
+    description: A trip with a positive fare travelled a nonzero distance.
+    severity: warn
+    services: [yellow, green, fhvhv]
+    threshold: 0.05
+    origin: spec-mandated
+
+  - rule_id: fare_components_reconcile
+    description: >-
+      base_fare + tips + tolls + surcharges + cbd_congestion_fee equals
+      total_amount to within two cents. fhvhv is excluded because it publishes
+      no total_amount — conform/fhvhv.py derives it from the same components,
+      so the rule would be tautological there.
+    severity: warn
+    services: [yellow, green]
+    threshold: 0.05
+    origin: spec-mandated
+
+  - rule_id: passenger_count_not_null
+    description: Passenger count is populated for the two street-hail services.
+    severity: warn
+    services: [yellow, green]
+    threshold: 0.10
+    origin: spec-mandated
+
+  - rule_id: pu_location_id_in_zone_dim
+    description: Pickup zone id resolves against the 265-row TLC zone dimension.
+    severity: error
+    services: [yellow, green, fhvhv]
+    threshold: 0.01
+    origin: brief-proposed
+
+  - rule_id: do_location_id_in_zone_dim
+    description: Dropoff zone id resolves against the 265-row TLC zone dimension.
+    severity: error
+    services: [yellow, green, fhvhv]
+    threshold: 0.01
+    origin: brief-proposed
+
+  - rule_id: trip_duration_within_bounds
+    description: Trip duration is between one second and 24 hours.
+    severity: warn
+    services: [yellow, green, fhvhv]
+    threshold: 0.02
+    origin: brief-proposed
+
+  - rule_id: trip_miles_within_bounds
+    description: Trip distance is under 500 miles — beyond that it is a meter fault.
+    severity: warn
+    services: [yellow, green, fhvhv]
+    threshold: 0.01
+    origin: brief-proposed
+
+  - rule_id: cbd_fee_only_after_effective_date
+    description: >-
+      The CBD congestion fee is zero or null for any trip picked up before
+      2025-01-05, the day the charge took effect. A nonzero fee on an earlier
+      trip means either a corrupt timestamp or a mis-booked fee.
+    severity: error
+    services: [yellow, green, fhvhv]
+    threshold: 0.01
+    origin: brief-proposed
+
+  - rule_id: service_value_in_enum
+    description: Service label is one of yellow, green, fhvhv.
+    severity: error
+    services: [yellow, green, fhvhv]
+    threshold: 0.0
+    origin: brief-proposed
+
+  - rule_id: trip_id_unique_within_partition
+    description: >-
+      The natural-key surrogate (service, pickup_ts, dropoff_ts, pu, do,
+      trip_miles, total_amount) is unique inside a partition. Because trip_id is
+      a hash of the natural key and NOT a row number, a failure here is a real
+      duplicate trip record in the upstream file, not an artefact of ingestion.
+      Evaluated at partition grain.
+    severity: error
+    services: [yellow, green, fhvhv]
+    threshold: 0.02
+    origin: brief-proposed
+    grain: partition
+
+  - rule_id: null_by_construction_contract
+    description: >-
+      driver_pay is null for yellow and green (the sources have no such column);
+      passenger_count is null for fhvhv. This asserts the conform layer did not
+      invent a value for a column the source does not publish.
+    severity: error
+    services: [yellow, green, fhvhv]
+    threshold: 0.0
+    origin: brief-proposed

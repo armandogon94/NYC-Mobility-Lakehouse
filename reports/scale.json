@@ -1,0 +1,75 @@
+{
+  "etags": [
+    "3814e9eb4ac3d785a334cd30c3283f30",
+    "6bab1c643c23d4647d3ed456cdfe74ad-94",
+    "fc94b9119612348a42e0887bb449b155-15"
+  ],
+  "files_measured": 3,
+  "files_requested": 3,
+  "partitions": [
+    {
+      "content_length": 73542954,
+      "etag": "fc94b9119612348a42e0887bb449b155-15",
+      "month": 6,
+      "rows": 4322960,
+      "service": "yellow",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2025-06.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 1212934,
+      "etag": "3814e9eb4ac3d785a334cd30c3283f30",
+      "month": 6,
+      "rows": 49390,
+      "service": "green",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/green_tripdata_2025-06.parquet",
+      "year": 2025
+    },
+    {
+      "content_length": 490819474,
+      "etag": "6bab1c643c23d4647d3ed456cdfe74ad-94",
+      "month": 6,
+      "rows": 19868009,
+      "service": "fhvhv",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_2025-06.parquet",
+      "year": 2025
+    }
+  ],
+  "peak_rss_gb": 0.0846,
+  "rows_by_service": {
+    "fhvhv": 19868009,
+    "green": 49390,
+    "yellow": 4322960
+  },
+  "run_meta": {
+    "cpu_count": 10,
+    "generated_at": "2026-07-25T05:21:51+00:00",
+    "git_sha": "1fe2b6e",
+    "in_container": false,
+    "memory_limit": "16GB",
+    "platform": "Darwin arm64",
+    "probe": true,
+    "python": "3.12.13",
+    "remote_threads": 1,
+    "run_id": "20260725T052151Z-c0a8c322",
+    "scope": "smoke",
+    "stage": "count"
+  },
+  "scope": {
+    "description": "2025-06 across three services; the local dev loop and the published lake",
+    "months": [
+      "2025-06"
+    ],
+    "n_files": 3,
+    "name": "smoke",
+    "services": [
+      "yellow",
+      "green",
+      "fhvhv"
+    ],
+    "source": "remote"
+  },
+  "source_bytes": 565575362,
+  "total_rows": 24240359,
+  "wall_seconds": 11.722
+}

@@ -1,0 +1,51 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# bench.yaml — the measurement protocol, in one file.
+#
+# `repeats: 7` and `warmups: 2` are the AC-10 floor and are not negotiable
+# downwards: p95 over fewer than 7 trials is not a p95. Every published delta
+# carries a bootstrap 95 % CI, and every ablation verdict is derived
+# MECHANICALLY from whether that CI excludes zero — the harness picks the word,
+# not the author.
+#
+# What this file does NOT control, and what docs/benchmark-methodology.md says
+# out loud: thermal state, background processes, and network variance on the
+# remote backend.
+# ─────────────────────────────────────────────────────────────────────────────
+queries:
+  - q1_full_scan_agg
+  - q2_partition_point
+  - q3_high_card_groupby
+  - q4_topn_sort
+  - q5_zone_join
+  - q6_window
+  - q7_od_selfjoin
+  - q8_needle
+
+backends:
+  - remote_httpfs # read_parquet over CloudFront, threads=1
+  - local_parquet_hive # data/lake/silver/service=/year=/month=
+  - local_parquet_flat # one directory, no hive keys, same rows
+  - duckdb_native # rows materialised into a DuckDB table
+
+repeats: 7
+warmups: 2
+modes: [cold, warm]
+
+bootstrap_resamples: 10000
+ci_level: 0.95
+
+# 1/2/4/8/10 straddles the reference machine's 4 performance + 6 efficiency
+# cores. Scaling is EXPECTED to flatten past 4; that expectation is written in
+# docs/benchmark-methodology.md so a flat curve reads as physics, not as a bug.
+# Whatever the harness measures is what gets published.
+thread_grid: [1, 2, 4, 8, 10]
+
+ablations:
+  - a1_partition_pruning
+  - a2_compression
+  - a3_row_group_size
+  - a4_sort_within_partition
+  - a5_projection
+  - a6_threads
+
+seed: 1337

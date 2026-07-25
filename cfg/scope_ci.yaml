@@ -1,0 +1,17 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# ci scope — the committed 3,000-row sample; zero sockets, this is what CI runs
+#
+# Scope is the ONLY dial between a 3-file smoke run and a 159-file backfill.
+# Every numbered stage takes --scope and nothing else changes. Widening the
+# published scope is therefore a config edit, not a code change.
+# ─────────────────────────────────────────────────────────────────────────────
+name: ci
+description: "the committed 3,000-row sample; zero sockets, this is what CI runs"
+source: sample
+services: [yellow, green, fhvhv]
+remote_threads: 1
+local_threads: 2
+http_sleep_s: 0.0
+max_files_per_run: 3
+months:
+  - "2025-06"

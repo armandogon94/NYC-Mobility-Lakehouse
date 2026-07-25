@@ -80,7 +80,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["ingestion", "lakehouse", "dq", "bench", "dashboard", "orchestration"]
+packages = ["cfg", "ingestion", "lakehouse", "dq", "bench", "dashboard", "orchestration"]
 
 [tool.uv]
 # `uv sync --frozen` in CI and in the Dockerfile. A drifted lock fails the build.
@@ -92,7 +92,7 @@ package = true
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-extend-exclude = ["dbt/target", "dbt/dbt_packages", ".venv", "data"]
+extend-exclude = ["dbt/target", "dbt/dbt_packages", ".venv", "data", "*.md"]
 
 [tool.ruff.lint]
 select = [
@@ -115,7 +115,13 @@ select = [
 ignore = [
     "D203",   # conflicts with D211
     "D213",   # conflicts with D212
+    "D104",   # empty __init__.py is the house style (a `python -m` enabler, zero re-exports)
     "ANN401", # allow typing.Any where a DuckDB relation is genuinely dynamic
+    "RUF002", # en dashes are deliberate in prose docstrings
+    "RUF003", # ditto, in comments
+    "S310",   # urllib with a validated https:// URL from cfg/sources.yaml
+    "PTH105", # os.replace is the ATOMIC-publish primitive; Path.replace hides that intent
+    "UP047",  # PEP 695 type params break the mypy/pydantic plugin combination here
 ]
 
 [tool.ruff.lint.pydocstyle]
@@ -124,8 +130,8 @@ convention = "numpy"
 [tool.ruff.lint.per-file-ignores]
 # The numbered stages are argparse shims; print() is their legitimate output surface.
 "0*.py" = ["T201", "D103"]
-"tests/**" = ["S101", "D", "ANN", "ARG"]        # asserts are the point of a test
-"scripts/**" = ["T201"]                          # operator-facing scripts print
+"tests/**" = ["S101", "D", "ANN", "ARG", "RUF043", "SIM117"]  # asserts are the point of a test
+"scripts/**" = ["T201", "E402"]                  # operator-facing scripts print; sys.path bootstrap
 "dashboard/**" = ["T201"]                        # streamlit writes to the page, not stdout
 
 [tool.ruff.format]
