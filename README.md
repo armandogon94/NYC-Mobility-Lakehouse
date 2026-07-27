@@ -265,15 +265,15 @@ rate is reproducible with one `make` target.
 ## Architecture
 
 ```mermaid
-%%{init: {'flowchart': {'nodeSpacing': 60, 'rankSpacing': 70, 'padding': 14, 'useMaxWidth': true, 'htmlLabels': true}}}%%
+%%{init: {'htmlLabels': false, 'fontFamily': 'arial, helvetica, sans-serif', 'flowchart': {'htmlLabels': false, 'padding': 16, 'nodeSpacing': 60, 'rankSpacing': 70, 'useMaxWidth': true}}}%%
 flowchart TD
     src[("CloudFront remote<br/>Parquet<br/>d37ci6vzurychx.<br/>cloudfront.net<br/>159 files · 3 services")]
 
-    subgraph write["write path:<br/>owns the network"]
-        policy["threads=1 ·<br/>sleep>=5s ·<br/>max-files-per-run"]
+    subgraph write[" "]
+        policy["write path: owns the network<br/>threads=1 ·<br/>sleep>=5s ·<br/>max-files-per-run"]
         ing["ingestion/<br/>urls · probe ·<br/>landing · retry"]
         bronze[("bronze/<br/>hive service=/<br/>year=/<br/>month=<br/>24,240,359 rows ·<br/>0.53 GB")]
-        silver[("silver/<br/>UNIFIED_<br/>TRIP_SCHEMA · 16 cols<br/>24,240,359 rows ·<br/>0.85 GB")]
+        silver[("silver/<br/>UNIFIED_TRIP_SCHEMA<br/>16 cols<br/>24,240,359 rows ·<br/>0.85 GB")]
     end
 
     subgraph ctrl["control plane"]
@@ -281,8 +281,8 @@ flowchart TD
         condition["terminal state +<br/>parquet present => skip<br/>etag change or<br/>missing parquet =><br/>re-land"]
     end
 
-    subgraph read["read path: gold only,<br/>read-only conn"]
-        dbtx["dbt<br/>staging →<br/>intermediate →<br/>marts"]
+    subgraph read[" "]
+        dbtx["read path: gold only, read-only conn<br/>dbt<br/>staging →<br/>intermediate →<br/>marts"]
         gold[("gold/<br/>5 marts +<br/>fct_data_quality<br/>fct_trip 24,171,426 rows")]
         dash["dashboard/ ·<br/>Streamlit :3260"]
         rep["reports/ ·<br/>RESULTS.md ·<br/>summary.json"]
@@ -303,7 +303,7 @@ incrementality is *state*, not a flag; the write ⊥ read boundary is asserted b
 Parquet is still present; the manifest never substitutes for the file.
 
 ```mermaid
-%%{init: {'flowchart': {'nodeSpacing': 60, 'rankSpacing': 70, 'padding': 14, 'useMaxWidth': true, 'htmlLabels': true}}}%%
+%%{init: {'htmlLabels': false, 'fontFamily': 'arial, helvetica, sans-serif', 'flowchart': {'htmlLabels': false, 'padding': 16, 'nodeSpacing': 60, 'rankSpacing': 70, 'useMaxWidth': true}}}%%
 flowchart TB
     subgraph sources["three sources, three<br/>kinds of drift"]
         y["yellow · 19-or-20 cols<br/>tpep_pickup_datetime<br/>Airport_fee ·<br/>trip_distance ·<br/>total_amount"]
@@ -311,14 +311,14 @@ flowchart TB
         f["fhvhv · 25 cols<br/>pickup_datetime<br/>airport_fee lowercase! ·<br/>trip_miles<br/>base_passenger_fare ·<br/>driver_pay ·<br/>NO total_amount"]
     end
     conform["conform/:<br/>pure expression<br/>builders,<br/>zero I/O"]
-    u["UNIFIED_<br/>TRIP_SCHEMA: frozen,<br/>16 cols<br/>service · trip_id ·<br/>pickup_ts · dropoff_ts<br/>pu_location_id ·<br/>do_location_id ·<br/>trip_miles ·<br/>trip_seconds<br/>base_fare · tips ·<br/>tolls ·<br/>surcharges ·<br/>cbd_congestion_fee<br/>total_amount ·<br/>driver_pay* ·<br/>passenger_count*"]
+    u["UNIFIED_TRIP_SCHEMA:<br/>frozen, 16 cols<br/>service · trip_id ·<br/>pickup_ts · dropoff_ts<br/>pu_location_id ·<br/>do_location_id ·<br/>trip_miles · trip_seconds<br/>base_fare · tips · tolls<br/>surcharges ·<br/>cbd_congestion_fee<br/>total_amount · driver_pay*<br/>passenger_count*"]
     y --> conform
     g --> conform
     f --> conform
     conform --> u
     u --> stg["staging: stg_trips;<br/>ERROR rows QUARANTINED,<br/>not deleted"]
     stg --> inter["intermediate:<br/>int_trips_enriched ·<br/>int_trip_economics"]
-    inter --> marts["marts: fct_trip ·<br/>dim_zone · dim_date<br/>zone_hour_demand ·<br/>od_matrix<br/>congestion_pricing_<br/>impact · service_mix ·<br/>driver_economics"]
+    inter --> marts["marts: fct_trip ·<br/>dim_zone · dim_date<br/>zone_hour_demand ·<br/>od_matrix<br/>congestion_pricing_impact<br/>service_mix ·<br/>driver_economics"]
     note1["cbd_congestion_fee<br/>appears 2025-01+ only<br/>union_by_name=true<br/>MANDATORY across<br/>2024/2025"]
     note2["* null-by-construction:<br/>driver_pay null for<br/>yellow/green<br/>passenger_count null<br/>for fhvhv"]
     note1 -.-> conform
@@ -530,7 +530,7 @@ Regenerate with `make figures`; it is rendered from `reports/dq_summary.json`, s
 cannot show a number no make target produced.
 
 ```mermaid
-%%{init: {'flowchart': {'nodeSpacing': 60, 'rankSpacing': 70, 'padding': 14, 'useMaxWidth': true, 'htmlLabels': true}}}%%
+%%{init: {'htmlLabels': false, 'fontFamily': 'arial, helvetica, sans-serif', 'flowchart': {'htmlLabels': false, 'padding': 16, 'nodeSpacing': 60, 'rankSpacing': 70, 'useMaxWidth': true}}}%%
 flowchart TB
     s[("silver partition")] --> fan["14-rule evaluation<br/>dq/rules.py:<br/>pure predicates,<br/>one scan"]
     fan --> sev{"severity?"}
@@ -558,31 +558,38 @@ was adjusted post hoc: `dropoff_after_pickup` moved from 1.0% to 2.5% in commit
 ## Benchmark methodology
 
 ```mermaid
-%%{init: {'sequence': {'useMaxWidth': true, 'boxMargin': 14, 'messageMargin': 45, 'width': 200}}}%%
+%%{init: {'htmlLabels': false, 'fontFamily': 'arial, helvetica, sans-serif'}}%%
 sequenceDiagram
-    participant H as harness
-    participant P as fresh connection
+    participant H as Harness
+    participant P as Connection
     participant D as DuckDB
-    participant C as OS page cache
-    participant J as JSONL sink
-    H->>P: open (cold mode =<br/>new connection<br/>per trial)
-    loop 2 warmups:<br/>DISCARDED
-        P->>D: execute query
-        D-->>C: reads pages
-        D-->>P: result<br/>(not recorded)
-    end
-    loop 7 measured repeats
-        P->>D: execute query
-        D-->>P: wall_ms · rows_out
-        P->>P: process_peak_rss_<br/>gb_cumulative<br/>RUSAGE_SELF<br/>ru_maxrss
-        P->>J: append one trial<br/>(never overwrite)
-    end
-    H->>D: separate<br/>unrecorded run<br/>with profiling on,<br/>for bytes_read
-    J->>H: aggregate to<br/>p50 · p95 ·<br/>bootstrap 95% CI
-    H->>H: verdict = WIN<br/>or NULL or<br/>REGRESSION,<br/>from the CI vs 0
-    Note over C: NOT purged by default.<br/>sudo purge required,<br/>so cold means<br/>cold connection<br/>with a WARM OS cache
-    Note over P,J: ru_maxrss is a monotonic<br/>process-wide<br/>high-water mark<br/>including earlier cells,<br/>NOT a per-query peak
-    Note over H,J: NOT controlled:<br/>thermal state,<br/>background processes,<br/>network variance<br/>on the remote backend
+    participant C as OS cache
+    participant J as JSONL
+    H->>P: open cold connection
+    Note over H,P: one connection per cold trial
+    P->>D: warmup query 1 of 2
+    D-->>C: read pages
+    D-->>P: discard warmup result
+    P->>D: repeat warmup once
+    Note over P,D: 2 warmups are discarded
+    P->>D: run 7 measured repeats
+    D-->>P: wall_ms and rows_out
+    P->>P: update cumulative process RSS
+    Note over P: RUSAGE_SELF<br/>ru_maxrss
+    P->>J: append trial, never overwrite
+    H->>D: profile bytes_read separately
+    J->>H: p50, p95, bootstrap 95% CI
+    H->>H: classify WIN, NULL, or REGRESSION
+    Note over H,J: verdict uses CI relative to zero
+    Note over C: OS cache is not<br/>purged by default
+    Note over C: cold means a cold<br/>DB connection
+    Note over C: the OS cache<br/>stays warm
+    Note over P,J: ru_maxrss is process-wide
+    Note over P,J: it includes earlier benchmark cells
+    Note over P,J: it is not a per-query peak
+    Note over H,J: not controlled: thermal state
+    Note over H,J: not controlled: background processes
+    Note over H,J: not controlled: remote network variance
 ```
 
 The diagram states the uncontrolled confounders alongside the benchmark protocol.

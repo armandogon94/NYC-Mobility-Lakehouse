@@ -76,7 +76,8 @@ def test_table1_does_not_publish_a_noop_scan_as_silver_build_throughput():
     silver_row = next(line for line in rendered.splitlines() if line.startswith("| silver |"))
     assert "24,240,359" in silver_row
     assert "65.87 M rows/s" not in rendered
-    assert "| — | — | — |" in silver_row
+    silver_cells = [cell.strip() for cell in silver_row.strip("|").split("|")]
+    assert silver_cells[-3:] == ["", "", ""]
     assert "built no partitions (all 3 were skipped as unchanged)" in rendered
     assert "02_build_silver.py --scope smoke --force" in rendered
 
@@ -151,7 +152,9 @@ def test_table5_renders_null_measurements_and_surfaces_the_reason():
 
     rendered = report.table5(artifact)
 
-    assert "| — | — |" in rendered
+    initial_row = next(line for line in rendered.splitlines() if line.startswith("| initial build"))
+    initial_cells = [cell.strip() for cell in initial_row.strip("|").split("|")]
+    assert initial_cells[3:5] == ["", ""]
     assert reason in rendered
     assert "None" not in rendered
     assert "0.0" not in rendered

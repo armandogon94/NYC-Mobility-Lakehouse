@@ -1,5 +1,34 @@
 # PROGRESS — `26-nyc-mobility-lakehouse`
 
+## Diagram label containment repair
+
+Status: source and gate changes are implemented. Rendered verification and SVG
+export remain blocked by the managed sandbox.
+
+- Baseline SHA: `2ab60dc0ada66114daf781af5d4eb8c079ae74e0`.
+- Source changes: every Mermaid file and Markdown block now has the required
+  top-level `htmlLabels: false` directive. Flowcharts retain the flowchart
+  spacing configuration. Sequence and state diagrams use only the top-level
+  directive.
+- Label changes: long benchmark notes are wrapped at token boundaries, long
+  identifiers are kept intact, and partition-pruning edges no longer enter
+  through a subgraph title.
+- Export changes: `scripts/export_diagrams.sh` no longer runs an SVG widening
+  postprocessor and accepts `MMDC_BIN`. `make diagrams-check` is wired into CI.
+- RED and final render command:
+  `MMDC_BIN=<supplied mmdc> python3 scripts/check_diagram_text.py`.
+  Both runs reached Mermaid CLI, then failed before rendering because Chrome
+  could not start inside the sandbox. The checker did not print `OK`.
+- Passing local gates:
+  `UV_CACHE_DIR=/private/tmp/uvcache26 uv run pytest -q`;
+  `UV_CACHE_DIR=/private/tmp/uvcache26 uv run python scripts/check_numbers.py`;
+  ruff check, ruff format check, mypy strict, static directive coverage, duplicate
+  sequence-block parity, shell syntax, Makefile dry-run, and workflow YAML parsing.
+- Known issue: all committed SVG exports are stale. Their existing rendered files
+  still fail `python3 scripts/check_diagram_text.py docs/diagrams/*.svg`.
+- BLOCKED: the sandbox also denies `.git/index.lock`, so no commit SHA exists for
+  this repair.
+
 ## 1. Repository state
 
 Baseline audited at `63f5384`; the reproducibility repair described here is committed.
@@ -201,14 +230,14 @@ session. The JSON remains authoritative; Tables 1–6 in
 
 ## 8. NEXT ACTION
 
-Fix the local Docker credential helper, then prove the Docker path of the verifier
-from a clean tree:
+Run the diagram exporter and geometry checker in an environment that permits
+Mermaid CLI to launch Chrome, inspect every exported SVG, then commit the scoped
+repair:
 
 ```bash
-UV_CACHE_DIR=/private/tmp/uvcache26 USE_DOCKER=1 ./scripts/verify_fresh_clone.sh
+export MMDC_BIN="/private/tmp/claude-501/-Users-armandogonzalez-Downloads-Claude-Deep-Research-Claude-Code/c2be8eaa-de57-4b28-9bab-5a3420aace0f/scratchpad/tools/node_modules/.bin/mmdc"
+./scripts/export_diagrams.sh
+python3 scripts/check_diagram_text.py
 ```
 
-It is the only path that asserts dashboard health, and it is the one the README
-recommends. The host path already passes. After that, regenerate the stale
-partition-pruning SVG (its Mermaid source is current; the export is not) before
-starting any full-scope work.
+Do not commit until the checker prints `OK`.

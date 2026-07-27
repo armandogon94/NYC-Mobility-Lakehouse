@@ -1,26 +1,29 @@
-flowchart LR
-    src[("CloudFront remote Parquet<br/>d37ci6vzurychx.cloudfront.net<br/>159 files · 3 services")]
+%%{init: {'htmlLabels': false, 'fontFamily': 'arial, helvetica, sans-serif', 'flowchart': {'htmlLabels': false, 'padding': 16, 'nodeSpacing': 60, 'rankSpacing': 70, 'useMaxWidth': true}}}%%
+flowchart TD
+    src[("CloudFront remote<br/>Parquet<br/>d37ci6vzurychx.<br/>cloudfront.net<br/>159 files · 3 services")]
 
-    subgraph write["write path — owns the network"]
-        ing["ingestion/<br/>urls · probe · landing · retry"]
-        bronze[("bronze/<br/>hive service=/year=/month=<br/>24,240,359 rows · 0.53 GB")]
-        silver[("silver/<br/>UNIFIED_TRIP_SCHEMA · 16 cols<br/>24,240,359 rows · 0.85 GB")]
+    subgraph write[" "]
+        policy["write path: owns the network<br/>threads=1 ·<br/>sleep>=5s ·<br/>max-files-per-run"]
+        ing["ingestion/<br/>urls · probe ·<br/>landing · retry"]
+        bronze[("bronze/<br/>hive<br/>service=/<br/>year=/<br/>month=<br/>24,240,359<br/>rows<br/>0.53 GB")]
+        silver[("silver/<br/>UNIFIED_TRIP_SCHEMA<br/>16 cols<br/>24,240,359 rows<br/>0.85 GB")]
     end
 
     subgraph ctrl["control plane"]
         man[("meta._ingest_manifest<br/>etag · state · rows_landed")]
+        condition["terminal state +<br/>parquet present => skip<br/>etag change or<br/>missing parquet =><br/>re-land"]
     end
 
-    subgraph read["read path — gold only, read-only conn"]
-        dbtx["dbt<br/>staging → intermediate → marts"]
-        gold[("gold/<br/>5 marts + fct_data_quality<br/>fct_trip 24,171,426 rows")]
-        dash["dashboard/ · Streamlit :3260"]
-        rep["reports/ · RESULTS.md · summary.json"]
+    subgraph read[" "]
+        dbtx["read path: gold only, read-only conn<br/>dbt<br/>staging →<br/>intermediate →<br/>marts"]
+        gold[("gold/<br/>5 marts +<br/>fct_data_quality<br/>fct_trip<br/>24,171,426 rows")]
+        dash["dashboard/ ·<br/>Streamlit :3260"]
+        rep["reports/ ·<br/>RESULTS.md ·<br/>summary.json"]
     end
 
-    src -->|"threads=1 · sleep>=5s · max-files-per-run"| ing
+    src --> policy --> ing
     ing --> bronze --> silver --> dbtx --> gold
     gold --> dash
     gold --> rep
     ing -.->|"upsert state"| man
-    man -.->|"terminal state + parquet present => skip<br/>etag change or missing parquet => re-land"| ing
+    man -.-> condition -.-> ing

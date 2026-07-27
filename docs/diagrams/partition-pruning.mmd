@@ -1,14 +1,16 @@
-flowchart LR
-    pred["WHERE service='fhvhv'<br/>AND year=2025 AND month=06"]
-    subgraph lake["lake/silver at SCOPE=smoke — 3 files"]
-        f1["service=yellow/year=2025/month=06"]:::pruned
-        f2["service=green/year=2025/month=06"]:::pruned
-        f3["service=fhvhv/year=2025/month=06"]:::kept
+%%{init: {'htmlLabels': false, 'fontFamily': 'arial, helvetica, sans-serif', 'flowchart': {'htmlLabels': false, 'padding': 16, 'nodeSpacing': 60, 'rankSpacing': 70, 'useMaxWidth': true}}}%%
+flowchart TD
+    pred["WHERE service='fhvhv'<br/>AND year=2025<br/>AND month=06"]
+    subgraph lake[" "]
+        direction TB
+        f1["service=yellow/<br/>year=2025/<br/>month=06"]:::pruned
+        f2["service=green/<br/>year=2025/<br/>month=06"]:::pruned
+        f3["service=fhvhv/<br/>year=2025/<br/>month=06"]:::kept
     end
-    pred --> lake
-    f3 --> rg["inside the surviving file:<br/>row-group min/max on pickup_ts"]
+    pred --> f3
+    f3 --> rg["inside the surviving<br/>file:<br/>row-group min/max on<br/>pickup_ts"]
     rg --> out["files scanned: 1 of 3<br/>MEASURED delta: -3.4 ms<br/>95% CI -4.4 to -2.4 ms<br/>verdict: WIN"]
-    note["Ablation A1 measured a WIN at this scope.<br/>The value of pruning remains a function of<br/>partition count: at SCOPE=full the same<br/>predicate would prune 159 files to 1,<br/>but that scope has not been run."]
+    note["silver partitions<br/>Ablation A1 measured a<br/>WIN at this scope.<br/>The value of pruning<br/>remains a function of<br/>partition count:<br/>at SCOPE=full the same<br/>predicate would prune<br/>159 files to 1,<br/>but that scope has<br/>not been run."]
     out -.-> note
     classDef pruned fill:#eeeeee,stroke:#bbbbbb,color:#999999
     classDef kept stroke-width:3px

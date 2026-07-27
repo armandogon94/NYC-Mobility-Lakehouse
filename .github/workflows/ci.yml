@@ -97,6 +97,9 @@ jobs:
       - name: Headline numbers are file-derived, never typed
         run: uv run python scripts/check_numbers.py
 
+      - name: Diagram labels stay inside their boxes
+        run: make diagrams-check
+
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 20

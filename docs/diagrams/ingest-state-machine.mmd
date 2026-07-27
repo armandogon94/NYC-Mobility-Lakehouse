@@ -1,33 +1,42 @@
+%%{init: {'htmlLabels': false, 'fontFamily': 'arial, helvetica, sans-serif'}}%%
 stateDiagram-v2
-    [*] --> DISCOVERED : probe.py HEAD returns 200
-    [*] --> FAILED : first probe returns 403 (WAF penalty box)
+    [*] --> DISCOVERED : probe.py HEAD<br/>returns 200
+    [*] --> FAILED : first probe<br/>returns 403<br/>(WAF penalty box)
     DISCOVERED --> CLAIMED : new partition
-    CLAIMED --> LANDED : COPY TO .tmp then os.replace
-    CLAIMED --> FAILED : HTTP 403 (CloudFront WAF, 919-byte body)
-    FAILED --> CLAIMED : retry with bounded backoff, attempts < 8
-    LANDED --> VERIFIED : row_count(bronze) == expected
+    CLAIMED --> LANDED : COPY TO .tmp<br/>then os.replace
+    CLAIMED --> FAILED : HTTP 403<br/>(CloudFront WAF,<br/>919-byte body)
+    FAILED --> CLAIMED : retry with bounded<br/>backoff,<br/>attempts < 8
+    LANDED --> VERIFIED : row_count(bronze)<br/>== expected
     LANDED --> FAILED : row count mismatch
-    VERIFIED --> SKIPPED_UNCHANGED : etag unchanged AND parquet present
-    SKIPPED_UNCHANGED --> SKIPPED_UNCHANGED : etag unchanged AND parquet present
-    VERIFIED --> CLAIMED : etag changed OR parquet missing
-    SKIPPED_UNCHANGED --> CLAIMED : etag changed OR parquet missing
+    VERIFIED --> SKIPPED_UNCHANGED : etag unchanged AND<br/>parquet present
+    state "SKIPPED_UNCHANGED" as SKIPPED_UNCHANGED
+    SKIPPED_UNCHANGED --> SKIPPED_UNCHANGED : etag unchanged AND<br/>parquet present
+    VERIFIED --> CLAIMED : etag changed OR<br/>parquet missing
+    SKIPPED_UNCHANGED --> CLAIMED : etag changed OR<br/>parquet missing
     SKIPPED_UNCHANGED --> [*]
     VERIFIED --> [*]
     note right of CLAIMED
-        Writes go to <path>.tmp and are
-        published with atomic os.replace,
-        so no state is ever observed
-        with a torn parquet file.
+        Writes go to <path>.tmp
+        and are published with
+        atomic os.replace, so no
+        state is ever observed
+        with a torn parquet
+        file.
     end note
     note right of SKIPPED_UNCHANGED
-        Terminal manifest state alone is
-        insufficient. The expected partition
-        parquet must also be present.
+        Terminal manifest state
+        alone is insufficient.
+        The expected partition
+        parquet must also be
+        present.
     end note
     note left of FAILED
-        The [*] --> FAILED edge is not
-        decorative. A partition whose FIRST
-        probe is rate-limited has no prior
-        state; refusing that transition
-        crashed a real run on 2026-07-25.
+        The [*] --> FAILED edge
+        is not decorative. A
+        partition whose FIRST
+        probe is rate-limited
+        has no prior state;
+        refusing that transition
+        crashed a real run on
+        2026-07-25.
     end note

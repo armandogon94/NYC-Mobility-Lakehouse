@@ -28,6 +28,7 @@ DASHBOARD_PORT   ?= 3260
 DAGSTER_PORT     ?= 3261
 DUCKDB_UI_PORT   ?= 9260
 DBT_DOCS_PORT    ?= 9261
+MMDC_BIN         ?= npx --yes @mermaid-js/mermaid-cli@11.16.0
 
 # Conservative free-disk safety floor for the full backfill. The full run has not
 # been executed, so this is a policy setting rather than a measured peak.
@@ -50,7 +51,8 @@ INGEST_FLAGS += --http-sleep $(HTTP_SLEEP_S)
 endif
 
 .PHONY: help setup bootstrap count ingest silver dq marts bench ablations report figures \
-        test lint types fmt lake-size all dashboard dagster dbt-docs clean-lake guard-full-disk
+        test lint types fmt diagrams-check lake-size all dashboard dagster dbt-docs clean-lake \
+        guard-full-disk
 
 help: ## Show this help
 	@printf '\nnyc-mobility-lakehouse — targets (SCOPE=%s)\n\n' '$(SCOPE)'
@@ -108,6 +110,9 @@ fmt: ## ruff format (writes)
 
 types: ## mypy --strict on the library packages
 	uv run mypy --strict cfg ingestion lakehouse dq bench
+
+diagrams-check: ## Render every Mermaid source and verify label containment
+	MMDC_BIN='$(MMDC_BIN)' $(PY) scripts/check_diagram_text.py
 
 lake-size: ## Per-layer on-disk footprint
 	$(PY) scripts/lake_size.py

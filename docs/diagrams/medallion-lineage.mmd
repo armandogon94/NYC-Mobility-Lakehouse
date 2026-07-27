@@ -1,19 +1,20 @@
+%%{init: {'htmlLabels': false, 'fontFamily': 'arial, helvetica, sans-serif', 'flowchart': {'htmlLabels': false, 'padding': 16, 'nodeSpacing': 60, 'rankSpacing': 70, 'useMaxWidth': true}}}%%
 flowchart TB
-    subgraph sources["three sources, three kinds of drift"]
-        y["yellow · 19-or-20 cols<br/>tpep_pickup_datetime<br/>Airport_fee · trip_distance · total_amount"]
-        g["green · 21 cols<br/>lpep_pickup_datetime<br/>ehail_fee + trip_type DROPPED, with a reason"]
-        f["fhvhv · 25 cols<br/>pickup_datetime<br/>airport_fee lowercase! · trip_miles<br/>base_passenger_fare · driver_pay · NO total_amount"]
+    subgraph sources["three sources, three<br/>kinds of drift"]
+        y["yellow · 19-or-20 cols<br/>tpep_pickup_datetime<br/>Airport_fee ·<br/>trip_distance ·<br/>total_amount"]
+        g["green · 21 cols<br/>lpep_pickup_datetime<br/>ehail_fee + trip_type<br/>DROPPED, with a reason"]
+        f["fhvhv · 25 cols<br/>pickup_datetime<br/>airport_fee lowercase! ·<br/>trip_miles<br/>base_passenger_fare ·<br/>driver_pay ·<br/>NO total_amount"]
     end
-    conform["conform/ — pure expression builders, zero I/O"]
-    u["UNIFIED_TRIP_SCHEMA — frozen, 16 cols<br/>service · trip_id · pickup_ts · dropoff_ts<br/>pu_location_id · do_location_id · trip_miles · trip_seconds<br/>base_fare · tips · tolls · surcharges · cbd_congestion_fee<br/>total_amount · driver_pay* · passenger_count*"]
+    conform["conform/:<br/>pure expression<br/>builders,<br/>zero I/O"]
+    u["UNIFIED_TRIP_SCHEMA:<br/>frozen, 16 cols<br/>service · trip_id ·<br/>pickup_ts · dropoff_ts<br/>pu_location_id ·<br/>do_location_id ·<br/>trip_miles · trip_seconds<br/>base_fare · tips · tolls<br/>surcharges ·<br/>cbd_congestion_fee<br/>total_amount · driver_pay*<br/>passenger_count*"]
     y --> conform
     g --> conform
     f --> conform
     conform --> u
-    u --> stg["staging: stg_trips — ERROR rows QUARANTINED, not deleted"]
-    stg --> inter["intermediate: int_trips_enriched · int_trip_economics"]
-    inter --> marts["marts: fct_trip · dim_zone · dim_date<br/>zone_hour_demand · od_matrix<br/>congestion_pricing_impact · service_mix · driver_economics"]
-    note1["cbd_congestion_fee appears 2025-01+ only<br/>union_by_name=true MANDATORY across 2024/2025"]
-    note2["* null-by-construction:<br/>driver_pay null for yellow/green<br/>passenger_count null for fhvhv"]
+    u --> stg["staging:<br/>stg_trips:<br/>ERROR rows QUARANTINED,<br/>not deleted"]
+    stg --> inter["intermediate:<br/>int_trips_enriched ·<br/>int_trip_economics"]
+    inter --> marts["marts: fct_trip ·<br/>dim_zone · dim_date<br/>zone_hour_demand ·<br/>od_matrix<br/>congestion_pricing_impact<br/>service_mix ·<br/>driver_economics"]
+    note1["cbd_congestion_fee<br/>appears 2025-01+ only<br/>union_by_name=true<br/>MANDATORY across<br/>2024/2025"]
+    note2["* null-by-construction:<br/>driver_pay null for<br/>yellow/green<br/>passenger_count null<br/>for fhvhv"]
     note1 -.-> conform
     note2 -.-> u
