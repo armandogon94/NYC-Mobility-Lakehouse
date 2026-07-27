@@ -670,7 +670,7 @@ def key_findings(
         bullets.append(
             f"- **{ancient['rows_out_of_year']} of {fmt_int(ancient['rows_total'])} "
             f"{ancient['service']} {ancient['year']} rows "
-            f"({ancient['fail_rate'] * 100:.6f}%) carry a pickup timestamp outside "
+            f"({ancient['fail_rate'] * 100:.5f}%) carry a pickup timestamp outside "
             f"{ancient['year']}**, including "
             + ", ".join(
                 f"{m['pickup_month'][:7]} ({m['rows']})" for m in ancient["out_of_year_months"]

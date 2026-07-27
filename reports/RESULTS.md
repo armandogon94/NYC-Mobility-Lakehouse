@@ -15,7 +15,7 @@ what was actually executed, and the scope is named on every table.
 
 
 - **292,903,661 real NYC trip records** counted across 36 remote Parquet files in 211.5 s at a peak RSS of 0.07 GB, against a stated 24.0 GB ceiling; footer reads only, nothing downloaded.
-- **29 of 48,722,602 yellow 2025 rows (0.000060%) carry a pickup timestamp outside 2025**, including 2007-12 (1), 2008-12 (1), 2009-01 (6), 2024-12 (21). The city's own 2025 files contain trips dated 2007 and 2008.
+- **29 of 48,722,602 yellow 2025 rows (0.00006%) carry a pickup timestamp outside 2025**, including 2007-12 (1), 2008-12 (1), 2009-01 (6), 2024-12 (21). The city's own 2025 files contain trips dated 2007 and 2008.
 - **37.2955% of 4,372,350 checked rows fail `fare_components_reconcile`** (green, yellow), a rule this project defines in `cfg/dq_rules.yaml`. TLC publishes no reconciliation contract, so this measures disagreement with a rule stated here, not a defect the publisher acknowledges.
 - **No NULL verdict was produced by the ablations that ran.** Across a full set of six that would be a red flag rather than a result; see `reports/RESULTS.md` for which ablations ran and why.
 

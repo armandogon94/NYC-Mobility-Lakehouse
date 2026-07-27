@@ -43,7 +43,7 @@ flag away. Slice 9 (natural-language to SQL) is deliberately not started — see
 - `dbt/macros/dq_error_predicate.sql` is generated from `dq/rules.py`.
 - **Measured:** 68,933 rows quarantined (0.2844 %); `fare_components_reconcile` fails on
   37.2955 % of checked rows under this project's additive reconciliation rule.
-- **Measured:** of 48,722,602 yellow 2025 rows, 29 (0.000060 %) carry a pickup timestamp
+- **Measured:** of 48,722,602 yellow 2025 rows, 29 (0.00006 %) carry a pickup timestamp
   outside 2025: 2007-12 ×1, 2008-12 ×1, 2009-01 ×6, 2024-12 ×21.
 - **Changed:** `dropoff_after_pickup` threshold 1.0 % → 2.5 % in `0613c2c`, against an
   observed distribution. The current smoke artifact records 68,897 failures.
@@ -58,7 +58,7 @@ flag away. Slice 9 (natural-language to SQL) is deliberately not started — see
 
 ### Slices 5–6 — benchmark and ablations
 - 2 warmups, 7 repeats, cold and warm, append-only JSONL, bootstrap 95 % CIs.
-- **Measured:** 60 cells and 17 ablation rows in 83.75 s. The 11 measured variants
+- **Measured:** 60 cells and 17 ablation rows in 83.8 s. The 11 measured variants
   produced **9 WIN and 2 REGRESSION** verdicts; the other 6 rows are controls.
 - **Fixed:** ablation A5 originally compared two differently-shaped queries and returned
   a spurious REGRESSION. Replaced with a matched pair (`q9`/`q10`).

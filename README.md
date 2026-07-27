@@ -54,7 +54,7 @@ with a stated reason, never as a zero.
 
 
 - **292,903,661 real NYC trip records** counted across 36 remote Parquet files in 211.5 s at a peak RSS of 0.07 GB, against a stated 24.0 GB ceiling; footer reads only, nothing downloaded.
-- **29 of 48,722,602 yellow 2025 rows (0.000060%) carry a pickup timestamp outside 2025**, including 2007-12 (1), 2008-12 (1), 2009-01 (6), 2024-12 (21). The city's own 2025 files contain trips dated 2007 and 2008.
+- **29 of 48,722,602 yellow 2025 rows (0.00006%) carry a pickup timestamp outside 2025**, including 2007-12 (1), 2008-12 (1), 2009-01 (6), 2024-12 (21). The city's own 2025 files contain trips dated 2007 and 2008.
 - **37.2955% of 4,372,350 checked rows fail `fare_components_reconcile`** (green, yellow), a rule this project defines in `cfg/dq_rules.yaml`. TLC publishes no reconciliation contract, so this measures disagreement with a rule stated here, not a defect the publisher acknowledges.
 - **No NULL verdict was produced by the ablations that ran.** Across a full set of six that would be a red flag rather than a result; see `reports/RESULTS.md` for which ablations ran and why.
 
@@ -233,15 +233,13 @@ Filesystem assertion: orphaned .tmp files after the re-run; observed 0, expected
 
 ## The dashboard
 
-Three tabs, one per business question, on a read-only connection. Captured from a live
-run by the committed `scripts/capture_screenshots.py`, so they are regenerable rather
-than hand-cropped one-offs.
+Three tabs, one per business question, on a read-only connection. The committed
+`scripts/capture_screenshots.py` regenerates these screenshots from a live run.
 
 <img src="docs/images/dashboard-congestion.png" width="820" alt="The congestion-pricing tab, showing June-only observed metrics and its visible no-pre-period, selection-bias caveat banner above it">
 
-Note that the caveat is **on the screen**, not buried in a footnote: a reader who only
-ever sees this tab still cannot mistake the charged-vs-uncharged selection comparison
-for a causal estimate or an observed pre/post design.
+The screen labels the charged-vs-uncharged selection comparison as descriptive and
+states that it is neither a causal estimate nor an observed pre/post design.
 
 <img src="docs/images/dashboard-driver-economics.png" width="820" alt="The driver-economics tab, showing the measured share of an fhvhv passenger fare that reaches the driver, with the note that yellow and green are excluded rather than counted as zero">
 
@@ -267,32 +265,35 @@ rate is reproducible with one `make` target.
 ## Architecture
 
 ```mermaid
-flowchart LR
-    src[("CloudFront remote Parquet<br/>d37ci6vzurychx.cloudfront.net<br/>159 files · 3 services")]
+%%{init: {'flowchart': {'nodeSpacing': 60, 'rankSpacing': 70, 'padding': 14, 'useMaxWidth': true, 'htmlLabels': true}}}%%
+flowchart TD
+    src[("CloudFront remote<br/>Parquet<br/>d37ci6vzurychx.<br/>cloudfront.net<br/>159 files · 3 services")]
 
-    subgraph write["write path: owns the network"]
-        ing["ingestion/<br/>urls · probe · landing · retry"]
-        bronze[("bronze/<br/>hive service=/year=/month=<br/>24,240,359 rows · 0.53 GB")]
-        silver[("silver/<br/>UNIFIED_TRIP_SCHEMA · 16 cols<br/>24,240,359 rows · 0.85 GB")]
+    subgraph write["write path:<br/>owns the network"]
+        policy["threads=1 ·<br/>sleep>=5s ·<br/>max-files-per-run"]
+        ing["ingestion/<br/>urls · probe ·<br/>landing · retry"]
+        bronze[("bronze/<br/>hive service=/<br/>year=/<br/>month=<br/>24,240,359 rows ·<br/>0.53 GB")]
+        silver[("silver/<br/>UNIFIED_<br/>TRIP_SCHEMA · 16 cols<br/>24,240,359 rows ·<br/>0.85 GB")]
     end
 
     subgraph ctrl["control plane"]
-        man[("meta._ingest_manifest<br/>etag · state · rows_landed")]
+        man[("meta._ingest_manifest<br/>etag · state ·<br/>rows_landed")]
+        condition["terminal state +<br/>parquet present => skip<br/>etag change or<br/>missing parquet =><br/>re-land"]
     end
 
-    subgraph read["read path: gold only, read-only conn"]
-        dbtx["dbt<br/>staging → intermediate → marts"]
-        gold[("gold/<br/>5 marts + fct_data_quality<br/>fct_trip 24,171,426 rows")]
-        dash["dashboard/ · Streamlit :3260"]
-        rep["reports/ · RESULTS.md · summary.json"]
+    subgraph read["read path: gold only,<br/>read-only conn"]
+        dbtx["dbt<br/>staging →<br/>intermediate →<br/>marts"]
+        gold[("gold/<br/>5 marts +<br/>fct_data_quality<br/>fct_trip 24,171,426 rows")]
+        dash["dashboard/ ·<br/>Streamlit :3260"]
+        rep["reports/ ·<br/>RESULTS.md ·<br/>summary.json"]
     end
 
-    src -->|"threads=1 · sleep>=5s · max-files-per-run"| ing
+    src --> policy --> ing
     ing --> bronze --> silver --> dbtx --> gold
     gold --> dash
     gold --> rep
     ing -.->|"upsert state"| man
-    man -.->|"terminal state + parquet present => skip<br/>etag change or missing parquet => re-land"| ing
+    man -.-> condition -.-> ing
 ```
 
 The manifest is drawn as a **separate control plane with dashed edges** because
@@ -302,32 +303,33 @@ incrementality is *state*, not a flag; the write ⊥ read boundary is asserted b
 Parquet is still present; the manifest never substitutes for the file.
 
 ```mermaid
+%%{init: {'flowchart': {'nodeSpacing': 60, 'rankSpacing': 70, 'padding': 14, 'useMaxWidth': true, 'htmlLabels': true}}}%%
 flowchart TB
-    subgraph sources["three sources, three kinds of drift"]
-        y["yellow · 19-or-20 cols<br/>tpep_pickup_datetime<br/>Airport_fee · trip_distance · total_amount"]
-        g["green · 21 cols<br/>lpep_pickup_datetime<br/>ehail_fee + trip_type DROPPED, with a reason"]
-        f["fhvhv · 25 cols<br/>pickup_datetime<br/>airport_fee lowercase! · trip_miles<br/>base_passenger_fare · driver_pay · NO total_amount"]
+    subgraph sources["three sources, three<br/>kinds of drift"]
+        y["yellow · 19-or-20 cols<br/>tpep_pickup_datetime<br/>Airport_fee ·<br/>trip_distance ·<br/>total_amount"]
+        g["green · 21 cols<br/>lpep_pickup_datetime<br/>ehail_fee + trip_type<br/>DROPPED, with a reason"]
+        f["fhvhv · 25 cols<br/>pickup_datetime<br/>airport_fee lowercase! ·<br/>trip_miles<br/>base_passenger_fare ·<br/>driver_pay ·<br/>NO total_amount"]
     end
-    conform["conform/: pure expression builders, zero I/O"]
-    u["UNIFIED_TRIP_SCHEMA: frozen, 16 cols<br/>service · trip_id · pickup_ts · dropoff_ts<br/>pu_location_id · do_location_id · trip_miles · trip_seconds<br/>base_fare · tips · tolls · surcharges · cbd_congestion_fee<br/>total_amount · driver_pay* · passenger_count*"]
+    conform["conform/:<br/>pure expression<br/>builders,<br/>zero I/O"]
+    u["UNIFIED_<br/>TRIP_SCHEMA: frozen,<br/>16 cols<br/>service · trip_id ·<br/>pickup_ts · dropoff_ts<br/>pu_location_id ·<br/>do_location_id ·<br/>trip_miles ·<br/>trip_seconds<br/>base_fare · tips ·<br/>tolls ·<br/>surcharges ·<br/>cbd_congestion_fee<br/>total_amount ·<br/>driver_pay* ·<br/>passenger_count*"]
     y --> conform
     g --> conform
     f --> conform
     conform --> u
-    u --> stg["staging: stg_trips; ERROR rows QUARANTINED, not deleted"]
-    stg --> inter["intermediate: int_trips_enriched · int_trip_economics"]
-    inter --> marts["marts: fct_trip · dim_zone · dim_date<br/>zone_hour_demand · od_matrix<br/>congestion_pricing_impact · service_mix · driver_economics"]
-    note1["cbd_congestion_fee appears 2025-01+ only<br/>union_by_name=true MANDATORY across 2024/2025"]
-    note2["* null-by-construction:<br/>driver_pay null for yellow/green<br/>passenger_count null for fhvhv"]
+    u --> stg["staging: stg_trips;<br/>ERROR rows QUARANTINED,<br/>not deleted"]
+    stg --> inter["intermediate:<br/>int_trips_enriched ·<br/>int_trip_economics"]
+    inter --> marts["marts: fct_trip ·<br/>dim_zone · dim_date<br/>zone_hour_demand ·<br/>od_matrix<br/>congestion_pricing_<br/>impact · service_mix ·<br/>driver_economics"]
+    note1["cbd_congestion_fee<br/>appears 2025-01+ only<br/>union_by_name=true<br/>MANDATORY across<br/>2024/2025"]
+    note2["* null-by-construction:<br/>driver_pay null for<br/>yellow/green<br/>passenger_count null<br/>for fhvhv"]
     note1 -.-> conform
     note2 -.-> u
 ```
 
-A reviewer should see **in one image** exactly what problem the conform layer solves:
-which columns are renamed, which are dropped and why, and which are null by
-construction rather than merely missing.
+In one image, the diagram shows the conform layer's problem: which columns are
+renamed, which are dropped and why, and which are null by construction rather than
+merely missing.
 
-Three sentences on the boundary, because it is the defining rule:
+The boundary has three enforced constraints:
 
 - `ingestion/` owns the network and knows nothing about marts, dbt or dashboards.
 - `dashboard/` reads gold marts through a **read-only** connection and imports nothing
@@ -349,8 +351,7 @@ from a CloudFront asset host.
 
 **Licence.** MIT covers the **code only**. The dataset carries the city's own terms;
 see [`DATA_NOTICE.md`](DATA_NOTICE.md), the `NOTE ON DATA` section of
-[`LICENSE`](LICENSE), and
-[ADR-0002](docs/adr/0002-data-provenance-and-redistribution.md).
+[`LICENSE`](LICENSE).
 
 **The three drift axes**, all verified against the live Parquet footers on 2026-07-25
 and all handled by name rather than normalised away:
@@ -493,9 +494,8 @@ cd dbt && uv run dbt test --target dev
 
 ### `05_benchmark.py`: three published backends, ten queries, mechanical verdicts
 
-Detects `/.dockerenv`, prints a loud banner, and tags container trials so they can
-never be aggregated into a published summary
-([ADR-0007](docs/adr/0007-benchmarks-run-on-host-not-in-docker.md)).
+Detects `/.dockerenv` and tags container trials so they cannot be aggregated into a
+published summary.
 `remote_httpfs` is implemented but was not run in the published sweep.
 
 #### Output
@@ -530,20 +530,21 @@ Regenerate with `make figures`; it is rendered from `reports/dq_summary.json`, s
 cannot show a number no make target produced.
 
 ```mermaid
+%%{init: {'flowchart': {'nodeSpacing': 60, 'rankSpacing': 70, 'padding': 14, 'useMaxWidth': true, 'htmlLabels': true}}}%%
 flowchart TB
-    s[("silver partition")] --> fan["14-rule evaluation<br/>dq/rules.py: pure predicates, one scan"]
+    s[("silver partition")] --> fan["14-rule evaluation<br/>dq/rules.py:<br/>pure predicates,<br/>one scan"]
     fan --> sev{"severity?"}
-    sev -->|WARN| rec[("gold.fct_data_quality<br/>rule × service × partition<br/>fail_rate · run_id · git_sha")]
+    sev -->|WARN| rec[("gold.fct_data_quality<br/>rule × service ×<br/>partition<br/>fail_rate · run_id ·<br/>git_sha")]
     rec --> cont["build continues"]
     sev -->|ERROR| q[("gold.quarantine_trip<br/>routed, NEVER deleted")]
     q --> mark["partition marked failed"]
-    mark --> thr{"partition fail_rate above<br/>cfg/dq_rules.yaml threshold?"}
+    mark --> thr{"partition fail_rate<br/>above<br/>cfg/dq_rules.yaml<br/>threshold?"}
     thr -->|yes| halt["BUILD HALTS"]
     thr -->|no| cont
-    inv{{"accounting invariant, asserted in tests:<br/>count fct_trip + count quarantine_trip == count silver"}}
+    inv{{"accounting invariant,<br/>asserted in tests:<br/>count fct_trip +<br/>count quarantine_trip ==<br/>count silver"}}
     q --- inv
-    rec --> trend["trend figures · make figures"]
-    rec --> checks["Dagster asset_check surface"]
+    rec --> trend["trend figures ·<br/>make figures"]
+    rec --> checks["Dagster<br/>asset_check surface"]
 ```
 
 The invariant node is what stops a builder from quietly deleting inconvenient rows;
@@ -557,30 +558,31 @@ was adjusted post hoc: `dropoff_after_pickup` moved from 1.0% to 2.5% in commit
 ## Benchmark methodology
 
 ```mermaid
+%%{init: {'sequence': {'useMaxWidth': true, 'boxMargin': 14, 'messageMargin': 45, 'width': 200}}}%%
 sequenceDiagram
     participant H as harness
     participant P as fresh connection
     participant D as DuckDB
     participant C as OS page cache
     participant J as JSONL sink
-    H->>P: open (cold mode = new connection per trial)
-    loop 2 warmups: DISCARDED
+    H->>P: open (cold mode =<br/>new connection<br/>per trial)
+    loop 2 warmups:<br/>DISCARDED
         P->>D: execute query
         D-->>C: reads pages
-        D-->>P: result (not recorded)
+        D-->>P: result<br/>(not recorded)
     end
     loop 7 measured repeats
         P->>D: execute query
         D-->>P: wall_ms · rows_out
-        P->>P: process_peak_rss_gb_cumulative<br/>RUSAGE_SELF ru_maxrss
-        P->>J: append one trial (never overwrite)
+        P->>P: process_peak_rss_<br/>gb_cumulative<br/>RUSAGE_SELF<br/>ru_maxrss
+        P->>J: append one trial<br/>(never overwrite)
     end
-    H->>D: separate unrecorded run with profiling on, for bytes_read
-    J->>H: aggregate to p50 · p95 · bootstrap 95% CI
-    H->>H: verdict = WIN or NULL or REGRESSION, from the CI vs 0
-    Note over C: NOT purged by default. sudo purge required,<br/>so cold means cold connection with a WARM OS cache
-    Note over P,J: ru_maxrss is a monotonic process-wide high-water mark<br/>including earlier cells, NOT a per-query peak
-    Note over H,J: NOT controlled: thermal state, background processes,<br/>network variance on the remote backend
+    H->>D: separate<br/>unrecorded run<br/>with profiling on,<br/>for bytes_read
+    J->>H: aggregate to<br/>p50 · p95 ·<br/>bootstrap 95% CI
+    H->>H: verdict = WIN<br/>or NULL or<br/>REGRESSION,<br/>from the CI vs 0
+    Note over C: NOT purged by default.<br/>sudo purge required,<br/>so cold means<br/>cold connection<br/>with a WARM OS cache
+    Note over P,J: ru_maxrss is a monotonic<br/>process-wide<br/>high-water mark<br/>including earlier cells,<br/>NOT a per-query peak
+    Note over H,J: NOT controlled:<br/>thermal state,<br/>background processes,<br/>network variance<br/>on the remote backend
 ```
 
 The diagram states the uncontrolled confounders alongside the benchmark protocol.
@@ -692,9 +694,8 @@ Five repository tests:
    seasonality adjustment; 2025 also carries post-pandemic recovery, weather and
    fare-schedule changes. A credible causal estimate would need a comparison area or a
    synthetic control that this dataset alone cannot supply.
-4. **Benchmarks are host-native and single-machine.** Docker numbers are deliberately
-   excluded ([ADR-0007](docs/adr/0007-benchmarks-run-on-host-not-in-docker.md)). Nothing
-   here is a distributed-systems claim.
+4. **Benchmarks are host-native and single-machine.** The published measurements
+   exclude Docker trials. Nothing here is a distributed-systems claim.
 5. **DQ thresholds are judgement calls.** `dropoff_after_pickup` was adjusted post
    hoc from 1.0% to 2.5% after observing the data (commit `0613c2c`); the thresholds
    remain choices, not facts.
@@ -706,16 +707,16 @@ Five repository tests:
    executed, and no number here pretends otherwise.
 
 There is **no LLM anywhere in this repository**: no model, no forecaster, no agent, and
-therefore no cost table to look for. That is a decision, recorded in
-[ADR-0008](docs/adr/0008-no-llm-component-and-why.md).
+therefore no cost table to look for.
 
 ## License
 
 [MIT](LICENSE) © 2026 Armando Gonzalez: **for the code only**. The NYC TLC trip records
 are open public data published by the City of New York under the city's own terms; see
-the `NOTE ON DATA` section of `LICENSE` and
-[ADR-0002](docs/adr/0002-data-provenance-and-redistribution.md).
+the `NOTE ON DATA` section of `LICENSE`.
 
 ## Author
 
-**Armando Gonzalez:** [LinkedIn](https://www.linkedin.com/in/armandogon94/)
+**Armando Gonzalez, AI/ML Engineer, M.S. in Data Science and AI**
+
+[LinkedIn](https://www.linkedin.com/in/armandogon94/)

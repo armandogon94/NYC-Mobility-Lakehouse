@@ -48,9 +48,9 @@ Measured on the owner's actual machine (Apple Silicon, 10 cores = 4 performance 
 | Core topology | 4 performance + 6 efficiency = 10 | owner-machine measured | **HIGH** — sets the A6 thread grid `1/2/4/8/10` and predicts scaling flattens after ~4 threads |
 | RAM | 32 GB, hard project ceiling 24.0 GB | owner-machine measured | **HIGH** — AC-4 gate |
 | Free disk | ~150 GB | owner-machine measured | **HIGH** — the ≈45 GB `full` footprint was a planning estimate, not measured in this repository; Makefile conservatively refuses `full` under 60 GB free |
-| LightGBM 100 rounds, 300k × 30 f32, 10 threads | 2.44 s (Low Power Mode) | owner-machine measured | **NONE** — no gradient boosting in this repo |
-| XGBoost 100 rounds, hist, depth 8 | 1.52 s (Low Power Mode) | owner-machine measured | **NONE** |
-| matmul 2048³ CPU / MPS | 16.02 / 8.27 ms/op, 1.9× (Low Power Mode) | owner-machine measured | **NONE** |
+| LightGBM 100 rounds, 300k × 30 f32, 10 threads | 2.4 s (Low Power Mode) | owner-machine measured | **NONE**: no gradient boosting in this repo |
+| XGBoost 100 rounds, hist, depth 8 | 1.5 s (Low Power Mode) | owner-machine measured | **NONE** |
+| matmul 2048³ CPU / MPS | 16.0 / 8.3 ms/op, 1.9× (Low Power Mode) | owner-machine measured | **NONE** |
 | `torch.get_num_threads()` default | 4, not 10 | owner-machine measured | **NONE** — there is no torch dependency |
 | `torch.nn.MultiheadAttention` stalls on MPS | verified, reproduced | owner-machine measured | **NONE** |
 
@@ -1131,34 +1131,37 @@ carries data is worth three that do not.
 
 ````markdown
 ```mermaid
-flowchart LR
-    src[("CloudFront remote Parquet<br/>d37ci6vzurychx.cloudfront.net<br/>159 files · 3 services")]
+%%{init: {'flowchart': {'nodeSpacing': 60, 'rankSpacing': 70, 'padding': 14, 'useMaxWidth': true, 'htmlLabels': true}}}%%
+flowchart TD
+    src[("CloudFront remote<br/>Parquet<br/>d37ci6vzurychx.<br/>cloudfront.net<br/>159 files · 3 services")]
 
-    subgraph write["write path — owns the network"]
-        ing["ingestion/<br/>urls · probe · landing · retry"]
-        bronze[("bronze/<br/>hive service=/year=/month=<br/>{N} rows · {X} GB")]
-        silver[("silver/<br/>UNIFIED_TRIP_SCHEMA · 16 cols<br/>{N} rows · {X} GB")]
+    subgraph write["write path —<br/>owns the network"]
+        policy["threads=1 ·<br/>sleep≥5s ·<br/>max-files-per-run"]
+        ing["ingestion/<br/>urls · probe ·<br/>landing · retry"]
+        bronze[("bronze/<br/>hive service=/<br/>year=/<br/>month=<br/>{N} rows · {X} GB")]
+        silver[("silver/<br/>UNIFIED_<br/>TRIP_SCHEMA · 16 cols<br/>{N} rows · {X} GB")]
     end
 
     subgraph ctrl["control plane"]
-        man[("meta._ingest_manifest<br/>etag · state · rows_landed")]
+        man[("meta._ingest_manifest<br/>etag · state ·<br/>rows_landed")]
+        condition["terminal state +<br/>parquet present => skip<br/>etag change or<br/>missing parquet =><br/>re-land"]
     end
 
-    subgraph read["read path — gold only, read-only conn"]
-        dbtx["dbt<br/>staging → intermediate → marts"]
-        gold[("gold/<br/>5 marts + fct_data_quality<br/>{N} rows · {X} GB")]
-        dash["dashboard/ · Streamlit :3260"]
-        rep["reports/ · RESULTS.md · summary.json"]
+    subgraph read["read path — gold only,<br/>read-only conn"]
+        dbtx["dbt<br/>staging →<br/>intermediate →<br/>marts"]
+        gold[("gold/<br/>5 marts +<br/>fct_data_quality<br/>{N} rows · {X} GB")]
+        dash["dashboard/ ·<br/>Streamlit :3260"]
+        rep["reports/ ·<br/>RESULTS.md ·<br/>summary.json"]
     end
 
-    src -->|"threads=1 · sleep≥5s · max-files-per-run"| ing
+    src --> policy --> ing
     ing --> bronze --> silver --> dbtx --> gold
     gold --> dash
     gold --> rep
     ing -.->|"upsert state"| man
-    man -.->|"terminal state + parquet present => skip<br/>etag change or missing parquet => re-land"| ing
+    man -.-> condition -.-> ing
 
-    silver === boundary{{"write path ⊥ read path<br/>the lake on disk is the only contract<br/>no arrow crosses this in the import graph"}}
+    silver === boundary{{"write path ⊥ read path<br/>the lake on disk is<br/>the only contract<br/>no arrow crosses this<br/>in the import graph"}}
     boundary === dbtx
 ```
 ````
@@ -1171,29 +1174,33 @@ incrementality is *state*, not a flag — and the boundary node is asserted by
 ````markdown
 ```mermaid
 stateDiagram-v2
-    [*] --> DISCOVERED : probe.py HEAD returns 200
+    [*] --> DISCOVERED : probe.py HEAD<br/>returns 200
     DISCOVERED --> CLAIMED : new partition
-    CLAIMED --> LANDED : COPY TO .tmp then os.replace
-    CLAIMED --> FAILED : HTTP 403 (CloudFront WAF, 919-byte body)
-    FAILED --> CLAIMED : retry with backoff (bounded, attempts < 8)
-    LANDED --> VERIFIED : row_count(bronze) == expected
-    LANDED --> FAILED : row_count mismatch
-    VERIFIED --> SKIPPED_UNCHANGED : etag unchanged AND parquet present
-    SKIPPED_UNCHANGED --> SKIPPED_UNCHANGED : etag unchanged AND parquet present
-    VERIFIED --> CLAIMED : etag changed OR parquet missing
-    SKIPPED_UNCHANGED --> CLAIMED : etag changed OR parquet missing
+    CLAIMED --> LANDED : COPY TO .tmp<br/>then os.replace
+    CLAIMED --> FAILED : HTTP 403<br/>(CloudFront WAF,<br/>919-byte body)
+    FAILED --> CLAIMED : retry with backoff<br/>(bounded,<br/>attempts < 8)
+    LANDED --> VERIFIED : row_count(bronze)<br/>== expected
+    LANDED --> FAILED : row_count<br/>mismatch
+    VERIFIED --> SKIPPED_UNCHANGED : etag unchanged AND<br/>parquet present
+    SKIPPED_UNCHANGED --> SKIPPED_UNCHANGED : etag unchanged AND<br/>parquet present
+    VERIFIED --> CLAIMED : etag changed OR<br/>parquet missing
+    SKIPPED_UNCHANGED --> CLAIMED : etag changed OR<br/>parquet missing
     SKIPPED_UNCHANGED --> [*]
     VERIFIED --> [*]
     note right of CLAIMED
-        Writes go to <path>.tmp and are
-        published with atomic os.replace,
-        so no state is ever observed
-        with a torn parquet file.
+        Writes go to <path>.tmp
+        and are published with
+        atomic os.replace, so no
+        state is ever observed
+        with a torn parquet
+        file.
     end note
     note right of SKIPPED_UNCHANGED
-        Terminal manifest state alone is
-        insufficient. The expected partition
-        parquet must also be present.
+        Terminal manifest state
+        alone is insufficient.
+        The expected partition
+        parquet must also be
+        present.
     end note
 ```
 ````
@@ -1205,23 +1212,24 @@ parquet edges preserve the safety property that a manifest row never substitutes
 
 ````markdown
 ```mermaid
+%%{init: {'flowchart': {'nodeSpacing': 60, 'rankSpacing': 70, 'padding': 14, 'useMaxWidth': true, 'htmlLabels': true}}}%%
 flowchart TB
-    subgraph sources["three sources, four kinds of drift"]
-        y["yellow · 19-or-20 cols<br/>tpep_pickup_datetime<br/>Airport_fee · trip_distance · total_amount"]
-        g["green · 21 cols<br/>lpep_pickup_datetime<br/>ehail_fee + trip_type (DROPPED, see comment)"]
-        f["fhvhv · 25 cols<br/>pickup_datetime<br/>airport_fee (lowercase!) · trip_miles<br/>base_passenger_fare · driver_pay"]
+    subgraph sources["three sources, four<br/>kinds of drift"]
+        y["yellow · 19-or-20 cols<br/>tpep_pickup_datetime<br/>Airport_fee ·<br/>trip_distance ·<br/>total_amount"]
+        g["green · 21 cols<br/>lpep_pickup_datetime<br/>ehail_fee + trip_type<br/>(DROPPED, see comment)"]
+        f["fhvhv · 25 cols<br/>pickup_datetime<br/>airport_fee<br/>(lowercase!) ·<br/>trip_miles<br/>base_passenger_fare ·<br/>driver_pay"]
     end
-    conform["conform/ — pure expression builders, zero I/O"]
-    u["UNIFIED_TRIP_SCHEMA — frozen, 16 cols<br/>service · trip_id · pickup_ts · dropoff_ts<br/>pu_location_id · do_location_id · trip_miles · trip_seconds<br/>base_fare · tips · tolls · surcharges · cbd_congestion_fee<br/>total_amount · driver_pay* · passenger_count*"]
+    conform["conform/ —<br/>pure expression<br/>builders,<br/>zero I/O"]
+    u["UNIFIED_<br/>TRIP_SCHEMA — frozen,<br/>16 cols<br/>service · trip_id ·<br/>pickup_ts · dropoff_ts<br/>pu_location_id ·<br/>do_location_id ·<br/>trip_miles ·<br/>trip_seconds<br/>base_fare · tips ·<br/>tolls ·<br/>surcharges ·<br/>cbd_congestion_fee<br/>total_amount ·<br/>driver_pay* ·<br/>passenger_count*"]
     y --> conform
     g --> conform
     f --> conform
     conform --> u
-    u --> stg["staging: stg_trips (ERROR rows quarantined, not deleted)"]
-    stg --> inter["intermediate: int_trips_enriched · int_trip_economics"]
-    inter --> marts["marts: fct_trip · dim_zone · dim_date<br/>zone_hour_demand · od_matrix<br/>congestion_pricing_impact · service_mix · driver_economics"]
-    note1["cbd_congestion_fee appears 2025-01+ only<br/>union_by_name=true MANDATORY across 2024↔2025"]
-    note2["* null-by-construction:<br/>driver_pay null for yellow/green<br/>passenger_count null for fhvhv"]
+    u --> stg["staging: stg_trips<br/>(ERROR rows quarantined,<br/>not deleted)"]
+    stg --> inter["intermediate:<br/>int_trips_enriched ·<br/>int_trip_economics"]
+    inter --> marts["marts: fct_trip ·<br/>dim_zone · dim_date<br/>zone_hour_demand ·<br/>od_matrix<br/>congestion_pricing_<br/>impact · service_mix ·<br/>driver_economics"]
+    note1["cbd_congestion_fee<br/>appears 2025-01+ only<br/>union_by_name=true<br/>MANDATORY across<br/>2024↔2025"]
+    note2["* null-by-construction:<br/>driver_pay null for<br/>yellow/green<br/>passenger_count null<br/>for fhvhv"]
     note1 -.-> conform
     note2 -.-> u
 ```
@@ -1233,20 +1241,21 @@ solves — which columns are renamed, which are dropped and why, and which are n
 
 ````markdown
 ```mermaid
+%%{init: {'flowchart': {'nodeSpacing': 60, 'rankSpacing': 70, 'padding': 14, 'useMaxWidth': true, 'htmlLabels': true}}}%%
 flowchart TB
-    s[("silver partition")] --> fan["14-rule evaluation<br/>dq/rules.py — pure predicates"]
+    s[("silver partition")] --> fan["14-rule evaluation<br/>dq/rules.py —<br/>pure predicates"]
     fan --> sev{"severity?"}
-    sev -->|WARN| rec[("gold.fct_data_quality<br/>rule × service × partition<br/>fail_rate · run_id · git_sha")]
+    sev -->|WARN| rec[("gold.fct_data_quality<br/>rule × service ×<br/>partition<br/>fail_rate · run_id ·<br/>git_sha")]
     rec --> cont["build continues"]
     sev -->|ERROR| q[("gold.quarantine_trip<br/>routed, NEVER deleted")]
     q --> mark["partition marked failed"]
-    mark --> thr{"partition fail_rate ><br/>cfg/dq_rules.yaml threshold?"}
+    mark --> thr{"partition fail_rate ><br/>cfg/dq_rules.yaml<br/>threshold?"}
     thr -->|yes| halt["BUILD HALTS"]
     thr -->|no| cont
-    inv{{"accounting invariant, asserted in tests:<br/>count(fct_trip) + count(quarantine_trip) == count(silver)"}}
+    inv{{"accounting invariant,<br/>asserted in tests:<br/>count(fct_trip) +<br/>count(quarantine_trip)<br/>== count(silver)"}}
     q --- inv
-    rec --> trend["trend figures · make figures"]
-    rec --> checks["Dagster @asset_check surface"]
+    rec --> trend["trend figures ·<br/>make figures"]
+    rec --> checks["Dagster<br/>@asset_check surface"]
 ```
 ````
 *Sentence beneath:* the invariant node is what stops a builder from quietly deleting inconvenient
@@ -1256,18 +1265,20 @@ rows — DQ results are a **queryable fact table**, not log output.
 
 ````markdown
 ```mermaid
-flowchart LR
-    pred["WHERE service='fhvhv'<br/>AND year=2025 AND month=03"]
-    subgraph lake["lake/silver — 159 files"]
-        f1["service=yellow/year=2025/month=03"]:::pruned
-        f2["service=green/year=2025/month=03"]:::pruned
-        f3["service=fhvhv/year=2024/month=03"]:::pruned
-        f4["service=fhvhv/year=2025/month=03"]:::kept
+%%{init: {'flowchart': {'nodeSpacing': 60, 'rankSpacing': 70, 'padding': 14, 'useMaxWidth': true, 'htmlLabels': true}}}%%
+flowchart TD
+    pred["WHERE service='fhvhv'<br/>AND year=2025<br/>AND month=03"]
+    subgraph lake["lake/silver —<br/>159 files"]
+        direction TB
+        f1["service=yellow/<br/>year=2025/<br/>month=03"]:::pruned
+        f2["service=green/<br/>year=2025/<br/>month=03"]:::pruned
+        f3["service=fhvhv/<br/>year=2024/<br/>month=03"]:::pruned
+        f4["service=fhvhv/<br/>year=2025/<br/>month=03"]:::kept
         f5["… 155 more"]:::pruned
     end
     pred --> lake
-    f4 --> rg["inside the surviving file:<br/>row-group min/max on pickup_ts<br/>{K} of {M} row groups skipped [MEASURED, A1]"]
-    rg --> out["files scanned: 1 of 159<br/>bytes read: {X} MB of {Y} GB [MEASURED, A1]"]
+    f4 --> rg["inside the surviving<br/>file:<br/>row-group min/max on<br/>pickup_ts<br/>{K} of {M} row groups<br/>skipped [MEASURED, A1]"]
+    rg --> out["files scanned: 1 of 159<br/>bytes read: {X} MB of<br/>{Y} GB [MEASURED, A1]"]
     classDef pruned fill:#eee,stroke:#bbb,color:#999
     classDef kept stroke-width:3px
 ```
@@ -1279,28 +1290,29 @@ flowchart LR
 
 ````markdown
 ```mermaid
+%%{init: {'sequence': {'useMaxWidth': true, 'boxMargin': 14, 'messageMargin': 45, 'width': 200}}}%%
 sequenceDiagram
     participant H as harness
     participant P as fresh process
     participant D as DuckDB
     participant C as OS page cache
     participant J as JSONL sink
-    H->>P: spawn (cold mode = new process per trial)
-    loop 2 warmups — DISCARDED
+    H->>P: spawn<br/>(cold mode =<br/>new process<br/>per trial)
+    loop 2 warmups —<br/>DISCARDED
         P->>D: execute query
         D-->>C: reads pages
-        D-->>P: result (not recorded)
+        D-->>P: result<br/>(not recorded)
     end
     loop 7 measured repeats
-        P->>D: execute query + EXPLAIN ANALYZE
-        D-->>P: wall_ms · bytes_read · rows_out
-        P->>P: getrusage(RUSAGE_SELF).ru_maxrss
-        P->>J: append one trial (never overwrite)
+        P->>D: execute query +<br/>EXPLAIN ANALYZE
+        D-->>P: wall_ms ·<br/>bytes_read ·<br/>rows_out
+        P->>P: getrusage(<br/>RUSAGE_SELF)<br/>.ru_maxrss
+        P->>J: append one trial<br/>(never overwrite)
     end
-    J->>H: aggregate → p50 · p95 · bootstrap 95% CI
-    H->>H: verdict = WIN | NULL | REGRESSION (CI vs 0)
-    Note over C: NOT purged by default — sudo purge required;<br/>therefore "cold" means cold process, WARM OS cache
-    Note over H,J: NOT controlled: thermal state, background processes,<br/>network variance on the remote backend
+    J->>H: aggregate →<br/>p50 · p95 ·<br/>bootstrap 95% CI
+    H->>H: verdict = WIN<br/>| NULL |<br/>REGRESSION<br/>(CI vs 0)
+    Note over C: NOT purged by default —<br/>sudo purge required;<br/>therefore "cold" means<br/>cold process,<br/>WARM OS cache
+    Note over H,J: NOT controlled:<br/>thermal state,<br/>background processes,<br/>network variance<br/>on the remote backend
 ```
 ````
 *Sentence beneath:* publishing your own confounders inside the diagram is the cheapest credibility
