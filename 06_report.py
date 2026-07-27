@@ -1,15 +1,15 @@
 #!/usr/bin/env python
-"""Stage 06 — THE ONLY WRITER OF PUBLISHED NUMBERS.
+"""Stage 06: THE ONLY WRITER OF PUBLISHED NUMBERS.
 
 Every number in ``README.md`` and ``reports/RESULTS.md`` is rendered here from a
 ``reports/*.json`` artifact. Nothing is hand-typed, and ``docs-drift.yml``
-re-renders both files in CI and fails the build on any diff — which is what makes
+re-renders both files in CI and fails the build on any diff. This makes
 "no fabricated numbers" a property of the repository rather than a promise in a
 document.
 
 The rule this file enforces: **if a number cannot be traced to a JSON artifact
 produced by a make target, it does not appear.** A missing measurement renders as
-an em dash with a stated reason, never as a zero and never as an estimate.
+an empty cell with a stated reason, never as a zero and never as an estimate.
 
 Output
 ------
@@ -43,7 +43,7 @@ REPORTS = REPO_ROOT / "reports"
 
 BEGIN = "<!-- BEGIN GENERATED: 06_report.py -->"
 END = "<!-- END GENERATED: 06_report.py -->"
-MISSING = "—"
+MISSING = ""
 INCREMENTAL_NUMERIC_FIELDS = (
     "partitions_touched",
     "rows_written",
@@ -69,7 +69,7 @@ def load(name: str) -> dict[str, Any] | None:
     -------
     dict or None
         The decoded artifact, or ``None`` when the stage that produces it has not
-        been run. A missing artifact renders as an em dash, never as a zero.
+        been run. A missing artifact renders as an empty cell, never as a zero.
     """
     path = REPORTS / name
     if not path.exists():
@@ -78,26 +78,26 @@ def load(name: str) -> dict[str, Any] | None:
 
 
 def gb(value: int | float | None) -> str:
-    """Render bytes as GB to two decimals, or an em dash."""
+    """Render bytes as GB to two decimals, or an empty cell."""
     if value is None:
         return MISSING
     return f"{float(value) / 1024**3:.2f}"
 
 
 def mb(value: int | float | None) -> str:
-    """Render bytes as MB to one decimal, or an em dash."""
+    """Render bytes as MB to one decimal, or an empty cell."""
     if value is None:
         return MISSING
     return f"{float(value) / 1024**2:.1f}"
 
 
 def ms(value: float | None) -> str:
-    """Render milliseconds to one decimal, or an em dash."""
+    """Render milliseconds to one decimal, or an empty cell."""
     return MISSING if value is None else f"{value:.1f}"
 
 
 def num(value: int | float | None) -> str:
-    """Render an integer with thousands separators, or an em dash."""
+    """Render an integer with thousands separators, or an empty cell."""
     return MISSING if value is None else fmt_int(int(value))
 
 
@@ -120,7 +120,7 @@ def rate(rows: int | None, seconds: float | None) -> str:
     Returns
     -------
     str
-        e.g. ``0.62 M rows/s``, or an em dash.
+        e.g. ``0.62 M rows/s``, or an empty cell.
     """
     if not rows or not seconds:
         return MISSING
@@ -128,7 +128,7 @@ def rate(rows: int | None, seconds: float | None) -> str:
 
 
 def pct(value: float | None, places: int = 4) -> str:
-    """Render a fraction as a percentage, or an em dash."""
+    """Render a fraction as a percentage, or an empty cell."""
     return MISSING if value is None else f"{value * 100:.{places}f}%"
 
 
@@ -239,7 +239,7 @@ def table1(
     marts: dict[str, Any] | None,
     dq: dict[str, Any] | None,
 ) -> str:
-    """Render Table 1 — lakehouse scale and build.
+    """Render Table 1: lakehouse scale and build.
 
     Parameters
     ----------
@@ -351,14 +351,14 @@ def table1(
         notes.append(
             f"The recorded silver run built no partitions (all {skipped} were skipped as "
             "unchanged), so its metadata-scan wall-clock, parent RSS, and throughput are not "
-            "build measurements and render as em dashes. Produce a build measurement with "
+            "build measurements and render as empty cells. Produce a build measurement with "
             f"`UV_CACHE_DIR=/private/tmp/uvcache26 uv run python 02_build_silver.py --scope "
             f"{scope} --force`."
         )
     if marts and marts.get("dbt_child_peak_rss_gb") is None:
         scope = str((marts.get("run_meta") or {}).get("scope") or "smoke")
         notes.append(
-            "Gold peak RSS renders as an em dash because this legacy artifact measured only the "
+            "Gold peak RSS renders as an empty cell because this legacy artifact measured only the "
             "thin Python parent, not the dbt child that performed the build. Regenerate with "
             f"`UV_CACHE_DIR=/private/tmp/uvcache26 uv run python 04_build_marts.py --scope "
             f"{scope} --force`."
@@ -370,7 +370,7 @@ def table1(
 
 # ── Table 2 ──────────────────────────────────────────────────────────────────
 def table2(bench: dict[str, Any] | None) -> str:
-    """Render Table 2 — query latency by storage backend.
+    """Render Table 2: query latency by storage backend.
 
     Parameters
     ----------
@@ -410,8 +410,7 @@ def table2(bench: dict[str, Any] | None) -> str:
     if bench.get("skipped_cells"):
         out += [
             "",
-            "**Cells deliberately left empty**, with the reason, rather than filled with an "
-            "estimate:",
+            "**Empty cells**, with the reason for each:",
             "",
             "| Cell | Reason |",
             "|---|---|",
@@ -438,7 +437,7 @@ def table2(bench: dict[str, Any] | None) -> str:
 
 # ── Table 3 ──────────────────────────────────────────────────────────────────
 def table3(bench: dict[str, Any] | None) -> str:
-    """Render Table 3 — ablations with mechanical verdicts.
+    """Render Table 3: ablations with mechanical verdicts.
 
     Parameters
     ----------
@@ -479,7 +478,7 @@ def table3(bench: dict[str, Any] | None) -> str:
 
 # ── Table 4 ──────────────────────────────────────────────────────────────────
 def table4(dq: dict[str, Any] | None) -> str:
-    """Render Table 4 — the data-quality scorecard.
+    """Render Table 4: the data-quality scorecard.
 
     Parameters
     ----------
@@ -509,7 +508,7 @@ def table4(dq: dict[str, Any] | None) -> str:
 
 # ── Table 5 ──────────────────────────────────────────────────────────────────
 def table5(incr: dict[str, Any] | None) -> str:
-    """Render Table 5 — incrementality and idempotency.
+    """Render Table 5: incrementality and idempotency.
 
     Parameters
     ----------
@@ -535,7 +534,7 @@ def table5(incr: dict[str, Any] | None) -> str:
     for operation in incr["operations"]:
         if operation.get("operation_type") == "filesystem_assertion":
             assertions.append(
-                f"Filesystem assertion — {operation['operation']}: observed "
+                f"Filesystem assertion: {operation['operation']}; observed "
                 f"{num(operation.get('observed_count'))}, expected "
                 f"{num(operation.get('expected_count'))} "
                 f"({'PASS' if operation['idempotent'] else 'FAIL'}). "
@@ -566,7 +565,7 @@ def table5(incr: dict[str, Any] | None) -> str:
 
 # ── Table 6 ──────────────────────────────────────────────────────────────────
 def table6(findings: dict[str, Any] | None) -> str:
-    """Render Table 6 — analytical findings, every row carrying its caveat.
+    """Render Table 6: analytical findings, every row carrying its caveat.
 
     Parameters
     ----------
@@ -588,8 +587,11 @@ def table6(findings: dict[str, Any] | None) -> str:
     for r in findings["rows"]:
         question = str(r["question"])
         metric = str(r["metric"])
-        observed = r.get("observed")
-        delta = str(r["delta"])
+        observed = (
+            str(r["observed"]).replace(" — ", ": ") if r.get("observed") is not None else None
+        )
+        raw_delta = str(r["delta"])
+        delta = "" if raw_delta == "—" else raw_delta.replace(" — ", ": ")
         caveat = str(r["caveat"])
 
         # Backward-compatible truth correction for the committed June-only
@@ -608,7 +610,7 @@ def table6(findings: dict[str, Any] | None) -> str:
                     "is available. This is descriptive only, NOT a causal estimate."
                 )
             elif metric == "average total fare, CBD-charged vs not charged":
-                observed = f"CBD-charged trips — {r['post']}; CBD-uncharged trips — {r['pre']}"
+                observed = f"CBD-charged trips: {r['post']}; CBD-uncharged trips: {r['pre']}"
                 caveat = (
                     "CBD-charged trips are longer and more central by selection; selection bias "
                     "prevents attributing this fare gap to the fee. Only June 2025 is observed, "
@@ -629,9 +631,7 @@ def table6(findings: dict[str, Any] | None) -> str:
             prior = r.get("pre")
             current = r.get("post")
             observed = (
-                current
-                if prior in {None, MISSING}
-                else f"observed — {current}; comparison — {prior}"
+                current if prior in {None, MISSING} else f"observed: {current}; comparison: {prior}"
             )
 
         delta_pct = f"{r['delta_pct'] * 100:+.2f}%" if r.get("delta_pct") is not None else MISSING
@@ -645,7 +645,7 @@ def key_findings(
     bench: dict[str, Any] | None,
     ancient: dict[str, Any] | None,
 ) -> str:
-    """Render the Key Findings bullets, each with a hard number or an em dash.
+    """Render the Key Findings bullets, each with a hard number or an empty cell.
 
     Parameters
     ----------
@@ -663,7 +663,7 @@ def key_findings(
             f"- **{fmt_int(scale['total_rows'])} real NYC trip records** counted across "
             f"{scale['files_measured']} remote Parquet files in "
             f"{float(scale['wall_seconds']):.1f} s at a peak RSS of "
-            f"{float(scale['peak_rss_gb']):.2f} GB, against a stated 24.0 GB ceiling — "
+            f"{float(scale['peak_rss_gb']):.2f} GB, against a stated 24.0 GB ceiling; "
             "footer reads only, nothing downloaded."
         )
     if ancient:
@@ -671,7 +671,7 @@ def key_findings(
             f"- **{ancient['rows_out_of_year']} of {fmt_int(ancient['rows_total'])} "
             f"{ancient['service']} {ancient['year']} rows "
             f"({ancient['fail_rate'] * 100:.6f}%) carry a pickup timestamp outside "
-            f"{ancient['year']}** — including "
+            f"{ancient['year']}**, including "
             + ", ".join(
                 f"{m['pickup_month'][:7]} ({m['rows']})" for m in ancient["out_of_year_months"]
             )
@@ -682,7 +682,7 @@ def key_findings(
         if worst:
             # Every DQ rule in cfg/dq_rules.yaml is defined by THIS project. None is
             # taken from a TLC data dictionary, so a failure is a disagreement with a
-            # rule stated here — not evidence that "the feed is wrong".
+            # rule stated here, not evidence that "the feed is wrong".
             bullets.append(
                 f"- **{pct(worst['fail_rate'])} of {fmt_int(worst['rows_checked'])} checked "
                 f"rows fail `{worst['rule_id']}`** ({worst['services']}), a rule this project "
@@ -696,7 +696,7 @@ def key_findings(
             row = nulls[0]
             bullets.append(
                 f"- **Something that did not work:** `{row['ablation']}` / {row['variant']} "
-                f"changed nothing measurable — Δ {ms(row['delta_ms'])} ms, 95% CI "
+                f"changed nothing measurable: Δ {ms(row['delta_ms'])} ms, 95% CI "
                 f"[{row['ci_low']:+.1f}, {row['ci_high']:+.1f}], verdict **NULL**. The interval "
                 "contains zero, so the harness assigned the word, not the author."
             )
@@ -731,7 +731,7 @@ def render_readme_block(artifacts: dict[str, Any]) -> str:
     # commit for the whole table was false provenance: the footer named the commit of
     # the remote count while the build rows came from later ones. Every contributing
     # artifact now states its own commit, so a reader can tell which rows are from
-    # which run — and see when one of them is older than the rest.
+    # which run and see when one of them is older than the rest.
     provenance_sources = (
         ("remote count", scale),
         ("silver build", artifacts["silver"]),
@@ -739,7 +739,7 @@ def render_readme_block(artifacts: dict[str, Any]) -> str:
         ("on-disk sizes", artifacts["lake"]),
     )
     per_row_provenance = "; ".join(
-        f"{label} `{format_git_provenance(artifact['run_meta'])}`"
+        f"{label} `{format_git_provenance(artifact['run_meta']).replace(' — ', '; ')}`"
         for label, artifact in provenance_sources
         if artifact and artifact.get("run_meta")
     )
@@ -754,8 +754,8 @@ def render_readme_block(artifacts: dict[str, Any]) -> str:
         f"make all SCOPE={lake_scope}`. This table composites separate runs, so each "
         f"contributing artifact carries its own commit: {per_row_provenance}. "
         "MacBook Pro, Apple Silicon, "
-        "10 cores (4 performance + 6 efficiency), 32 GB, host-native — not Docker "
-        "(see [ADR-0007](docs/adr/0007-benchmarks-run-on-host-not-in-docker.md)).</sub>"
+        "10 cores (4 performance + 6 efficiency), 32 GB, host-native (not Docker; "
+        "see [ADR-0007](docs/adr/0007-benchmarks-run-on-host-not-in-docker.md)).</sub>"
     )
     catalogue_note = (
         "<sub>Storage note: the `gold (DuckDB catalog file)` figure is the size of the whole "
@@ -771,11 +771,11 @@ def render_readme_block(artifacts: dict[str, Any]) -> str:
             key_findings(scale, dq, bench, artifacts["ancient"]),
             "## Results",
             "",
-            "### Table 1 — Lakehouse scale and build",
+            "### Table 1: Lakehouse scale and build",
             "",
             table1(scale, artifacts["lake"], artifacts["silver"], artifacts["marts"], dq),
             f"{footer}\n\n{catalogue_note}",
-            "### Table 2 — Query latency by storage backend",
+            "### Table 2: Query latency by storage backend",
             "",
             table2(bench),
             '<sub>"Cold" = a fresh DuckDB connection per trial; the macOS page cache is NOT purged '
@@ -784,18 +784,16 @@ def render_readme_block(artifacts: dict[str, Any]) -> str:
             "The RSS column is a cumulative process high-water mark and is not a per-query peak. "
             "**`Bytes read` is NOT comparable across backends here.** It is taken verbatim from "
             "DuckDB 1.5.5's detailed profile, and that profile populates a scan-bytes counter for "
-            "the native table scan but not for the Parquet reader — so the Parquet rows report a "
-            "near-zero figure that is a gap in the instrumentation, not evidence of pruning. It is "
-            "published as measured, with this caveat, rather than silently replaced by "
-            "`os.path.getsize`, which would have been a different quantity wearing the same "
-            "label. See [docs/benchmark-methodology.md](docs/benchmark-methodology.md).</sub>",
-            "### Table 3 — Ablations, with mechanical verdicts",
+            "the native table scan but not for the Parquet reader. The Parquet rows report a "
+            "near-zero figure that is a gap in the instrumentation, not evidence of pruning. "
+            "`os.path.getsize` measures a different quantity and is not substituted into this "
+            "column. See [docs/benchmark-methodology.md](docs/benchmark-methodology.md).</sub>",
+            "### Table 3: Ablations, with mechanical verdicts",
             "",
             table3(bench),
             "<sub>`Verdict` is computed from the bootstrap 95% CI of Δ and nothing else: **NULL** iff "
-            "the interval contains 0, **REGRESSION** iff it lies entirely on the worse side. A NULL "
-            "verdict is a passing outcome and a publishable finding.</sub>",
-            "### Table 4 — Data-quality scorecard",
+            "the interval contains 0, **REGRESSION** iff it lies entirely on the worse side.</sub>",
+            "### Table 4: Data-quality scorecard",
             "",
             table4(dq),
             (
@@ -803,16 +801,16 @@ def render_readme_block(artifacts: dict[str, Any]) -> str:
                 f"({pct(dq['quarantine_rate'])}) failed an ERROR-severity rule and were routed to "
                 "`gold.quarantine_trip` rather than deleted. `count(fct_trip) + "
                 "count(quarantine_trip) == count(silver)` is asserted in "
-                "`tests/dq/test_engine.py`. Fail rates are to four decimal places on purpose: "
+                "`tests/dq/test_engine.py`. Fail rates use four decimal places: "
                 "several real rates here are ~0.0001%, and two decimals would render them "
                 "`0.00%`.</sub>"
             )
             if dq
             else "<sub>Not yet measured.</sub>",
-            "### Table 5 — Incrementality and idempotency",
+            "### Table 5: Incrementality and idempotency",
             "",
             table5(artifacts["incr"]),
-            "### Table 6 — Analytical findings",
+            "### Table 6: Analytical findings",
             "",
             table6(artifacts["findings"]),
             "<sub>Every row carries a caveat. The congestion block observes only June 2025, "
@@ -841,7 +839,7 @@ def inject(readme: Path, block: str) -> bool:
     Raises
     ------
     ValueError
-        If the markers are missing — silently appending would let a hand-edited
+        If the markers are missing, silently appending would let a hand-edited
         table survive.
     """
     text = readme.read_text(encoding="utf-8")
@@ -883,7 +881,7 @@ def render_results(artifacts: dict[str, Any]) -> str:
         "<!-- any diff, so a hand-edited number is a build failure.                            -->",
         "",
         f"**Scope of the published numbers:** `{scale['scope']['name'] if scale else 'unmeasured'}`"
-        f" — {scale['scope']['description'] if scale else ''}",
+        f": {scale['scope']['description'] if scale else ''}",
         "",
         "The scope is a config value (`cfg/scope_*.yaml`), not a code path. Widening it to the",
         "full 159-file window is a flag change: `make all SCOPE=full`. What is published here is",
@@ -904,10 +902,9 @@ def render_results(artifacts: dict[str, Any]) -> str:
             f"{protocol['ci_level'] * 100:.0f}% percentile interval, seed "
             f"{protocol['seed']} so a published interval is reproducible.",
             "- **Verdicts are mechanical.** `bench/stats.py::verdict` takes an interval and a "
-            "direction, and nothing else — there is no threshold parameter to tune.",
+            "direction, and nothing else; there is no threshold parameter to tune.",
             "",
-            "**Not controlled**, stated because publishing your own confounders is the cheapest "
-            "credibility signal available:",
+            "**Not controlled:**",
             "",
         ]
         lines += [f"- {item}" for item in protocol["not_controlled"]]
@@ -942,7 +939,7 @@ def negative_findings(artifacts: dict[str, Any]) -> list[str]:
         for row in bench["ablations"]:
             if row.get("verdict") == "NULL":
                 entries.append(
-                    f"**{row['ablation']} / {row['variant']} — NULL.** "
+                    f"**{row['ablation']} / {row['variant']}: NULL.** "
                     f"Median {ms(row['median_ms'])} ms against a control, Δ "
                     f"{ms(row['delta_ms'])} ms with a 95% CI of "
                     f"[{row['ci_low']:+.1f}, {row['ci_high']:+.1f}] ms. The interval contains "
@@ -952,7 +949,7 @@ def negative_findings(artifacts: dict[str, Any]) -> list[str]:
         for row in bench["ablations"]:
             if row.get("verdict") == "REGRESSION":
                 entries.append(
-                    f"**{row['ablation']} / {row['variant']} — REGRESSION.** Δ "
+                    f"**{row['ablation']} / {row['variant']}: REGRESSION.** Δ "
                     f"{ms(row['delta_ms'])} ms, 95% CI "
                     f"[{row['ci_low']:+.1f}, {row['ci_high']:+.1f}] ms. The variant is measurably "
                     f"*worse*. Hypothesis before measuring: *{row['hypothesis']}*"
@@ -961,8 +958,7 @@ def negative_findings(artifacts: dict[str, Any]) -> list[str]:
             entries.append(
                 f"**{len(bench['skipped_cells'])} benchmark cell(s) could not be measured and are "
                 "published EMPTY rather than estimated.** The reasons are listed under Table 2. "
-                "An empty cell with a stated reason is information; a plausible-looking number "
-                "would not be."
+                "Each empty cell retains its stated reason."
             )
 
     entries.append(
@@ -972,9 +968,8 @@ def negative_findings(artifacts: dict[str, Any]) -> list[str]:
         "For the two Parquet backends the same detailed profile reports a near-zero figure. That "
         "is a gap in the instrumentation, not a measurement of pruning, and it means the "
         "cross-backend bytes comparison this benchmark was designed around is **not available** "
-        "at this DuckDB version. The numbers are published as measured with that caveat, rather "
-        "than substituting `os.path.getsize` — which is a different quantity and would have worn "
-        "the same column heading."
+        "at this DuckDB version. `os.path.getsize` measures a different quantity and is not "
+        "substituted into the column."
     )
     entries.append(
         "**A row-wise composite dbt key was replaced with one scalar key.** "
@@ -995,8 +990,7 @@ def negative_findings(artifacts: dict[str, Any]) -> list[str]:
     entries.append(
         "**The `full` 159-file scope has NOT been executed.** Every published number in this "
         "document comes from the scope named at the top. The `full` scope exists in "
-        "`cfg/scope_full.yaml` and is a flag away, but publishing its numbers before running it "
-        "would be exactly the failure this repository is built to avoid."
+        "`cfg/scope_full.yaml` and is a flag away. No full-scope number is reported."
     )
     return [f"{index}. {text}" for index, text in enumerate(entries, start=1)]
 
@@ -1037,7 +1031,9 @@ def main(args: argparse.Namespace) -> int:
 
     if args.dry_run:
         print(f"[dry-run] artifacts present: {', '.join(present) or 'none'}")
-        print(f"[dry-run] artifacts missing (render as em dash): {', '.join(missing) or 'none'}")
+        print(
+            f"[dry-run] artifacts missing (render as empty cells): {', '.join(missing) or 'none'}"
+        )
         return 0
 
     results = render_results(artifacts)
@@ -1050,7 +1046,7 @@ def main(args: argparse.Namespace) -> int:
     print(f"README.md generated block {'updated' if changed else 'unchanged'}")
     print(f"artifacts used: {', '.join(present)}")
     if missing:
-        print(f"artifacts missing, rendered as '{MISSING}': {', '.join(missing)}")
+        print(f"artifacts missing, rendered as empty cells: {', '.join(missing)}")
     return 0
 
 
