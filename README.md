@@ -249,6 +249,21 @@ invents that value, and this is the read-side half of the same discipline.
 
 <img src="docs/images/dashboard-service-mix.png" width="820" alt="The service-mix tab, showing yellow/green/fhvhv trip and revenue share by month">
 
+## The transformation graph
+
+`make dbt-docs` generates and serves dbt's own documentation, including the lineage
+graph below. Every edge here is derived from the `ref()` and `source()` calls in the
+models, so the picture cannot drift from the SQL that produced it.
+
+<img src="docs/images/dbt-lineage.png" width="900" alt="dbt lineage graph: the lake and taxi_zones sources feed stg_trips and stg_zones, which feed dim_date, dim_zone and int_trips_enriched, which fans out to fct_trip, the five gold marts and int_trip_economics, with three assert tests hanging off fct_trip and mart_congestion_pricing_impact">
+
+Reading left to right: the two sources land in staging, staging conforms into
+`int_trips_enriched`, and that intermediate model fans out to `fct_trip`, the five
+gold marts, and `int_trip_economics`. The three `assert_` nodes on the right are
+singular data tests, not models: `assert_cbd_fee_date_boundary`,
+`assert_fare_reconciliation` and `assert_no_causal_column_naming` fail the build
+rather than warn.
+
 ## Who this is for
 
 **A data-platform engineer evaluating lakehouse tradeoffs.** Tables 2 and 3 are the
