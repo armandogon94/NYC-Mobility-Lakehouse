@@ -9,7 +9,7 @@ Fail rates are shown to four decimal places on purpose. Several real rates in th
 dataset are around 0.001-0.01 %, and rounding to two decimals renders them `0.00%`,
 which would delete the finding rather than report it.
 
-## Table 4 — the 14 rules
+## Table 4: the 14 rules
 
 | Rule ID | Description | Severity | Services | Rows checked | Rows failed | Fail rate | Threshold | Worst partition |
 |---|---|---|---|---:|---:|---:|---:|---|
@@ -19,7 +19,7 @@ which would delete the finding rather than report it.
 | `distance_positive_when_fare_positive` | A trip with a positive fare travelled a nonzero distance. | WARN | fhvhv, green, yellow | 24,240,359 | 133,636 | 0.5513% | 5.0000% | green/2025-06 |
 | `trip_duration_within_bounds` | Trip duration is between one second and 24 hours. | WARN | fhvhv, green, yellow | 24,240,359 | 68,918 | 0.2843% | 2.0000% | yellow/2025-06 |
 | `dropoff_after_pickup` | Dropoff timestamp is strictly after the pickup timestamp. Threshold raised from 1.0% to 2.5% on 2026-07-25 ... | ERROR | fhvhv, green, yellow | 24,240,359 | 68,897 | 0.2842% | 2.5000% | yellow/2025-06 |
-| `trip_miles_within_bounds` | Trip distance is under 500 miles — beyond that it is a meter fault. | WARN | fhvhv, green, yellow | 24,240,359 | 208 | 0.0009% | 1.0000% | green/2025-06 |
+| `trip_miles_within_bounds` | Trip distance is under 500 miles; beyond that it is a meter fault. | WARN | fhvhv, green, yellow | 24,240,359 | 208 | 0.0009% | 1.0000% | green/2025-06 |
 | `pickup_ts_in_file_month` | Pickup timestamp falls inside the month the file declares. The 2025 files demonstrably contain trips dated ... | ERROR | fhvhv, green, yellow | 24,240,359 | 36 | 0.0001% | 1.0000% | green/2025-06 |
 | `trip_id_unique_within_partition` | The natural-key surrogate (service, pickup_ts, dropoff_ts, pu, do, trip_miles, total_amount) is unique insi... | ERROR | fhvhv, green, yellow | 24,240,359 | 3 | 0.0000% | 2.0000% | yellow/2025-06 |
 | `cbd_fee_only_after_effective_date` | The CBD congestion fee is zero or null for any trip picked up before 2025-01-05, the day the charge took ef... | ERROR | fhvhv, green, yellow | 24,240,359 | 0 | 0.0000% | 1.0000% | yellow/2025-06 |
