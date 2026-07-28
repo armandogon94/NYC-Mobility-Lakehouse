@@ -1,4 +1,4 @@
-"""``UNIFIED_TRIP_SCHEMA`` — the frozen 16-column spine, and the drift contract.
+"""``UNIFIED_TRIP_SCHEMA``: the frozen 16-column spine, and the drift contract.
 
 Three services publish 19, 20, 21 and 25 columns depending on service and year.
 This module is where that becomes one shape. It is **pure**: expression builders
@@ -74,7 +74,7 @@ UNIFIED_TRIP_SCHEMA: Final[tuple[Column, ...]] = (
     Column(
         "pickup_ts",
         "TIMESTAMP",
-        "trip start, local NYC wall clock exactly as published — never normalised to UTC, "
+        "trip start, local NYC wall clock exactly as published, never normalised to UTC, "
         "because the feed does not say which offset applied",
     ),
     Column(
@@ -105,7 +105,7 @@ UNIFIED_TRIP_SCHEMA: Final[tuple[Column, ...]] = (
         "cbd_congestion_fee",
         "DOUBLE",
         "Manhattan CBD congestion charge in USD, effective 2025-01-05. NULL for any file "
-        "published before 2025 because the column does not exist there — this is drift "
+        "published before 2025 because the column does not exist there; this is drift "
         "axis 1 and the reason union_by_name=true is mandatory",
     ),
     Column(
@@ -151,7 +151,7 @@ TRIP_ID_KEY: Final[tuple[str, ...]] = (
 class UnexpectedColumnError(ValueError):
     """Raised when an upstream file carries a column the conform layer does not know.
 
-    This is deliberately loud. The alternative — ignoring the column — turns an
+    This is deliberately loud. The alternative, ignoring the column, turns an
     upstream schema change into a silent omission, which is the exact failure mode
     the repo's data-quality story exists to rule out.
     """
@@ -188,7 +188,7 @@ def assert_known_columns(
             f"know: {unexpected}. This is a schema-drift event, not a transient error. Decide "
             f"explicitly whether each column belongs in UNIFIED_TRIP_SCHEMA or in the "
             f"dropped_cols list of cfg/sources.yaml (with a reason), then re-run. Silently "
-            f"ignoring it is not an option — bronze already holds the data."
+            f"ignoring it is not an option; bronze already holds the data."
         )
 
 

@@ -2,15 +2,15 @@
 
 Every ablation is a **control** and one or more **variants** of the same query over
 the same rows. The verdict comes from :func:`bench.stats.verdict`, which reads only
-the bootstrap CI of the delta — so the word attached to each row is not a choice.
+the bootstrap CI of the delta, so the word attached to each row is not a choice.
 
 Five of the six are genuinely expected to return NULL, and each is publishable if
 measured correctly:
 
 * **A4 sort-within-partition on ``pu_location_id``** may add ~0 %, because min/max
   statistics on a 265-value integer column already prune effectively.
-* **A2 zstd vs snappy** may be a wash on wall time despite a real size difference —
-  the workload is I/O-bound on fast NVMe, not decode-bound.
+* **A2 zstd vs snappy** may be a wash on wall time despite a real size difference,
+  because the workload is I/O-bound on fast NVMe, not decode-bound.
 * **duckdb_native vs hive Parquet** may show no meaningful gap, and *"the columnar
   file IS the database"* is the more interesting result.
 * **A3 row-group size** may matter only for the needle query and be irrelevant
@@ -18,7 +18,7 @@ measured correctly:
 * **A6 threads** is expected to scale to about 4 and then flatten, because the
   reference machine has 4 performance and 6 efficiency cores and DuckDB's scheduler
   treats all ten as equivalent. That expectation is written down so a flat curve
-  reads as physics rather than as a bug — **it is not a result until measured.**
+  reads as physics rather than as a bug: **it is not a result until measured.**
 
 The variants that need extra copies (A2, A3, A4) copy **one partition only** and
 clean up in a ``finally`` block: disk is the binding constraint, and a benchmark
@@ -147,7 +147,7 @@ def a5_projection(hive: Backend) -> Ablation:
         question="Does reading 2 of 16 columns beat reading 13, at identical query shape?",
         hypothesis=(
             "WIN on bytes_read by construction, because Parquet is columnar; the open question "
-            "is whether wall time follows. Q9 and Q10 are a MATCHED PAIR — same aggregate "
+            "is whether wall time follows. Q9 and Q10 are a MATCHED PAIR: same aggregate "
             "shape, different width. An earlier version of this ablation compared a "
             "scan-aggregate against a high-cardinality group-by, which measured the group-by "
             "rather than the projection and returned a spurious REGRESSION. Written up in "
@@ -283,7 +283,7 @@ def storage_variants(
         )
 
     try:
-        # A2 — compression codec. Same rows, same row groups, three codecs.
+        # A2: compression codec. Same rows, same row groups, three codecs.
         a2_variants: list[Variant] = []
         for index, codec in enumerate(("zstd", "snappy", "uncompressed")):
             path = scratch / f"a2_{codec}.parquet"
@@ -299,7 +299,7 @@ def storage_variants(
                 )
             )
 
-        # A3 — row-group size. Measured on the needle query, which is the one whose
+        # A3: row-group size. Measured on the needle query, which is the one whose
         # cost is plausibly row-group bound.
         a3_variants: list[Variant] = []
         for index, rg in enumerate((122_880, 1_000_000, 10_000_000)):
@@ -316,7 +316,7 @@ def storage_variants(
                 )
             )
 
-        # A4 — sort within partition on pu_location_id.
+        # A4: sort within partition on pu_location_id.
         a4_variants: list[Variant] = []
         unsorted_path = scratch / "a4_unsorted.parquet"
         unsorted_size = _copy_partition(

@@ -1,6 +1,6 @@
 """Partition definitions: monthly x service, as a MultiPartitionsDefinition.
 
-The partition grain here is exactly the grain of ``meta._ingest_manifest`` — one cell
+The partition grain here is exactly the grain of ``meta._ingest_manifest``: one cell
 per ``(service, year-month)``. That is deliberate: Dagster's partition set and the
 manifest must agree, or the UI shows a backfill state that the pipeline does not
 actually hold.

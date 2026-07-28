@@ -109,7 +109,7 @@ def render_markdown(
         "dataset are around 0.001-0.01 %, and rounding to two decimals renders them `0.00%`,",
         "which would delete the finding rather than report it.",
         "",
-        "## Table 4 — the 14 rules",
+        "## Table 4: the 14 rules",
         "",
         "| Rule ID | Description | Severity | Services | Rows checked | Rows failed | "
         "Fail rate | Threshold | Worst partition |",
@@ -125,7 +125,7 @@ def render_markdown(
             f"| `{row['rule_id']}` | {description} | {str(row['severity']).upper()} | "
             f"{row['services']} | {int(row['rows_checked']):,} | {int(row['rows_failed']):,} | "
             f"{float(row['fail_rate']) * 100:.4f}% | {spec.threshold * 100:.4f}% | "
-            f"{row['worst_partition'] or '—'} |"
+            f"{row['worst_partition'] or 'n/a'} |"
         )
 
     quarantined = int(summary["rows_quarantined"])

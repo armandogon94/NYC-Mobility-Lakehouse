@@ -1,9 +1,9 @@
 #!/usr/bin/env python
-"""Measure Table 6 — the three business questions — from the gold marts.
+"""Measure Table 6, the three business questions, from the gold marts.
 
 Every row carries a **caveat**. The evaluated congestion-pricing scope contains
 only June 2025, entirely after the charge took effect, so that block reports
-single-period observations and a charged-vs-uncharged selection comparison — never
+single-period observations and a charged-vs-uncharged selection comparison, never
 a fabricated pre/post comparison.
 
 Usage
@@ -52,12 +52,12 @@ def main() -> int:
     configure_logging("WARNING")
     settings = get_settings()
     if not settings.db_path.exists():
-        print("no lake catalogue — run `make all SCOPE=...` first")
+        print("no lake catalogue: run `make all SCOPE=...` first")
         return 1
 
     rows: list[dict[str, Any]] = []
     with session(settings.db_path, profile="local", threads=4, read_only=True) as con:
-        # Q1 — where and when is demand?
+        # Q1: where and when is demand?
         busiest = con.execute(
             """
             SELECT pu_zone, pu_borough, sum(trips) AS trips
@@ -85,7 +85,7 @@ def main() -> int:
                     "question": "Q1 where and when is demand?",
                     "metric": f"busiest pickup zone ({busiest[0]}, {busiest[1]})",
                     "observed": f"{int(busiest[2]):,} trips",
-                    "delta": "—",
+                    "delta": "n/a",
                     "delta_pct": None,
                     "caveat": "single month at this scope; ranking may not hold across seasons",
                 }
@@ -95,8 +95,8 @@ def main() -> int:
                     "question": "Q1 where and when is demand?",
                     "metric": "trips in the busiest hour of day vs the quietest",
                     "observed": (
-                        f"busiest — hour {int(peak_hour[0]):02d}: {int(peak_hour[1]):,}; "
-                        f"quietest — hour {int(quiet_hour[0]):02d}: {int(quiet_hour[1]):,}"
+                        f"busiest: hour {int(peak_hour[0]):02d}: {int(peak_hour[1]):,}; "
+                        f"quietest: hour {int(quiet_hour[0]):02d}: {int(quiet_hour[1]):,}"
                     ),
                     "delta": f"{int(peak_hour[1]) - int(quiet_hour[1]):,}",
                     "delta_pct": (
@@ -108,7 +108,7 @@ def main() -> int:
                 }
             )
 
-        # Q2 — the CBD congestion charge. Descriptive, and labelled as such.
+        # Q2: the CBD congestion charge. Descriptive, and labelled as such.
         cbd = con.execute(
             """
             SELECT
@@ -132,7 +132,7 @@ def main() -> int:
                     "question": "Q2 observed CBD congestion-charge metrics",
                     "metric": (f"share of trips carrying a nonzero CBD fee ({charged:,} trips)"),
                     "observed": f"{charged / trips * 100:.2f}% of {trips:,}",
-                    "delta": "—",
+                    "delta": "n/a",
                     "delta_pct": None,
                     "caveat": DESCRIPTIVE,
                 }
@@ -143,8 +143,8 @@ def main() -> int:
                         "question": "Q2 observed CBD congestion-charge metrics",
                         "metric": "average total fare, CBD-charged vs not charged",
                         "observed": (
-                            f"CBD-charged trips — ${charged_fare:.2f} (CBD fee charged); "
-                            f"CBD-uncharged trips — ${uncharged_fare:.2f} (no CBD fee)"
+                            f"CBD-charged trips: ${charged_fare:.2f} (CBD fee charged); "
+                            f"CBD-uncharged trips: ${uncharged_fare:.2f} (no CBD fee)"
                         ),
                         "delta": f"${charged_fare - uncharged_fare:+.2f}",
                         "delta_pct": (charged_fare - uncharged_fare) / uncharged_fare,
@@ -156,13 +156,13 @@ def main() -> int:
                     "question": "Q2 observed CBD congestion-charge metrics",
                     "metric": "CBD fee revenue collected in the scope",
                     "observed": f"${collected:,.2f}",
-                    "delta": "—",
+                    "delta": "n/a",
                     "delta_pct": None,
                     "caveat": "Sum of a published per-trip fee column. " + DESCRIPTIVE,
                 }
             )
 
-        # Q3 — driver pay share.
+        # Q3: driver pay share.
         driver = con.execute(
             """
             SELECT sum(driver_payout) / nullif(sum(passenger_revenue), 0) AS share,
@@ -179,7 +179,7 @@ def main() -> int:
                     "question": "Q3 what share of an fhvhv fare reaches the driver?",
                     "metric": f"driver_pay / total_amount over {int(driver[1]):,} fhvhv trips",
                     "observed": f"{share * 100:.2f}%",
-                    "delta": "—",
+                    "delta": "n/a",
                     "delta_pct": None,
                     "caveat": (
                         "the fhvhv total is DERIVED from published components (the feed has no "
@@ -191,7 +191,7 @@ def main() -> int:
             )
 
     if not rows:
-        print("marts are empty — run `make marts SCOPE=...` first")
+        print("marts are empty: run `make marts SCOPE=...` first")
         return 1
 
     payload = {"run_meta": run_meta(args.scope, "measure_findings"), "rows": rows}

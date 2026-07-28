@@ -1,6 +1,6 @@
 # Benchmark methodology
 
-What was measured, how, and — the part that matters — **what was not controlled**.
+What was measured, how, and, the part that matters, **what was not controlled**.
 
 ## Protocol
 
@@ -49,7 +49,7 @@ The near-zero Parquet figures are a **gap in the instrumentation, not evidence o
 pruning**, and the cross-backend bytes comparison this benchmark was designed around
 is therefore **unavailable** at this version.
 
-Two options existed. Substitute `os.path.getsize` — which is a different quantity and
+Two options existed. Substitute `os.path.getsize`, which is a different quantity and
 would have worn the same column heading, quietly turning "bytes the engine read" into
 "bytes the file contains". Or publish the profiler's answer with this caveat attached.
 The second is what happened. The profiling extractor in `bench/profile.py` walks the
@@ -76,7 +76,7 @@ isolation.
 ## Verdicts are mechanical
 
 `bench/stats.py::verdict` takes a confidence interval and a direction. That is its
-entire signature — a test asserts there is no third parameter, so there is no
+entire signature; a test asserts there is no third parameter, so there is no
 threshold to tune and no "practical significance" adjustment available:
 
 - **NULL** iff the 95 % CI of the delta **contains zero**.
@@ -115,7 +115,7 @@ Six, each stated as a hypothesis **before** measurement so that a NULL is a find
 rather than an absence. Two design notes:
 
 - **A5 is a matched pair (`q9` / `q10`).** The first version compared a scan-aggregate
-  against a high-cardinality group-by and returned REGRESSION — which measured the
+  against a high-cardinality group-by and returned REGRESSION, which measured the
   group-by, not the projection. The replacement holds the aggregate shape constant and
   varies only the number of columns referenced: 13 against 2.
 - **A2, A3 and A4 copy one partition only** and clean up in a `finally` block. Disk is
@@ -126,7 +126,7 @@ rather than an absence. Two design notes:
 
 Every trial records `environment`. `05_benchmark.py` checks for `/.dockerenv`, prints
 a warning banner, and tags container trials so they can never be aggregated into a
-published summary — Docker Desktop for Mac routes bind-mount I/O through a
+published summary: Docker Desktop for Mac routes bind-mount I/O through a
 virtualization layer whose throughput is a fraction of host-native
 ([ADR-0007](adr/0007-benchmarks-run-on-host-not-in-docker.md)).
 

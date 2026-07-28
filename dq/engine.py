@@ -39,7 +39,7 @@ log = structlog.get_logger(__name__)
 
 GENERATED_MACRO_HEADER = (
     "{#-\n"
-    "  GENERATED FILE — do not edit by hand.\n"
+    "  GENERATED FILE. Do not edit by hand.\n"
     "  Written by dq/engine.py::write_error_predicate_macro from dq/rules.py.\n"
     "  Regenerate with `make dq`. tests/dq/test_engine.py asserts it is current.\n"
     "\n"
@@ -140,7 +140,7 @@ def error_predicate_sql(service: str, config: DQConfig, year: int, month: int) -
     -------
     str
         SQL that is TRUE for a row which passes every ERROR rule. Partition-grain
-        rules are excluded — a duplicate is a property of the set, not of a row.
+        rules are excluded: a duplicate is a property of the set, not of a row.
     """
     parts = [
         f"({predicate(rule.rule_id, year, month)})"

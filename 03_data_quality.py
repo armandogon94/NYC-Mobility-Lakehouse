@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Stage 03 — evaluate 14 data-quality rules and publish the scorecard.
+"""Stage 03: evaluate 14 data-quality rules and publish the scorecard.
 
 Output
 ------
@@ -17,7 +17,7 @@ Output
 
 Exit status
 -----------
-Non-zero when an ERROR-severity rule breaches its threshold — that is the build
+Non-zero when an ERROR-severity rule breaches its threshold; that is the build
 gate, and it is on by default.
 
 Usage
@@ -90,7 +90,7 @@ def main(args: argparse.Namespace) -> int:
         rows = scorecard_rows(con, summary["run_id"])
 
     if summary["partitions_evaluated"] == 0:
-        print("no silver partitions found for this scope — run `make silver SCOPE=...` first")
+        print("no silver partitions found for this scope; run `make silver SCOPE=...` first")
         return 1
 
     payload = {
@@ -124,7 +124,7 @@ def main(args: argparse.Namespace) -> int:
         print(f"\nBUILD HALTED: {len(halting)} ERROR-severity threshold breach(es).")
         print(
             "This is the gate working. Investigate the partition, or change the threshold "
-            "in its own commit with a rationale — never quietly."
+            "in its own commit with a rationale, never quietly."
         )
         return 1
     return 0

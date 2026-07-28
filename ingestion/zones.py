@@ -85,7 +85,7 @@ def fetch_zone_lookup(sources: SourcesConfig, dest: Path, *, timeout: float = 30
     if len(payload) != sources.zone_lookup_bytes:
         raise ZoneChecksumError(
             f"zone lookup byte length changed: expected {sources.zone_lookup_bytes}, "
-            f"got {len(payload)}. The city may have republished the dimension — verify "
+            f"got {len(payload)}. The city may have republished the dimension; verify "
             "the new file by hand and update cfg/sources.yaml in its own commit."
         )
     digest = hashlib.sha256(payload).hexdigest()

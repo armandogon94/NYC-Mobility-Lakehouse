@@ -16,7 +16,7 @@
 -- Incremental strategy note, because the obvious choice is the wrong one here.
 -- `merge` on trip_id would COLLAPSE genuine duplicate trip records, which would
 -- (a) silently change the row count and (b) make DQ rule 13
--- (trip_id_unique_within_partition) unfalsifiable — the mart would repair the very
+-- (trip_id_unique_within_partition) unfalsifiable; the mart would repair the very
 -- defect the rule exists to measure. `delete+insert` keyed on the PARTITION
 -- replaces a month wholesale, preserves the row count exactly, and keeps the
 -- accounting invariant
@@ -67,7 +67,7 @@ FROM {{ ref('int_trips_enriched') }}
 {% if is_incremental() %}
   -- No predicate here, deliberately. int_trips_enriched is derived FROM stg_trips,
   -- so any `WHERE (service, year, month) IN (SELECT ... FROM stg_trips)` filter is
-  -- tautological — and measurably expensive: as a row-wise tuple IN over a 24M-row
+  -- tautological, and measurably expensive: as a row-wise tuple IN over a 24M-row
   -- view it turned an 18 s build into a >12 minute one before being removed.
   --
   -- delete+insert keyed on (service, year, month) already gives exactly the

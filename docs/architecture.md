@@ -1,6 +1,6 @@
 # Architecture
 
-Six diagrams, each with **one sentence naming the design decision it encodes** — a
+Six diagrams, each with **one sentence naming the design decision it encodes**. A
 diagram with no rationale is decoration.
 
 Every diagram below is authored as `docs/diagrams/<name>.mmd` and exported to
@@ -13,7 +13,7 @@ Where a diagram carries a number, that number is measured. The medallion boxes i
 are annotated with the row counts and on-disk sizes of the lake actually built, and D5
 carries the measured confidence interval of the ablation it explains.
 
-## D1 — System architecture
+## D1: System architecture
 
 [`system-architecture.mmd`](diagrams/system-architecture.mmd) · [`system-architecture.svg`](diagrams/system-architecture.svg)
 
@@ -51,7 +51,7 @@ flowchart TD
 
 The manifest is drawn as a **separate control plane with dashed edges** because incrementality is *state*, not a flag: the dashed edges are the only ones that carry a decision rather than data. A terminal state permits a skip only while the corresponding partition Parquet exists. The write/read boundary is asserted by `tests/test_architecture.py` walking the AST import graph, so it cannot decay the first time somebody needs one function from the other side.
 
-## D2 — Ingest state machine
+## D2: Ingest state machine
 
 [`ingest-state-machine.mmd`](diagrams/ingest-state-machine.mmd) · [`ingest-state-machine.svg`](diagrams/ingest-state-machine.svg)
 
@@ -99,9 +99,9 @@ stateDiagram-v2
     end note
 ```
 
-This is the visual answer to *"is your pipeline actually idempotent?"* — the two edges into `SKIPPED_UNCHANGED` encode consecutive zero-write re-runs, while both terminal states re-enter `CLAIMED` if the parquet is missing or the etag changes. The `[*] --> FAILED` edge is not decorative either: a partition whose FIRST probe is rate-limited has no prior state, and refusing that transition crashed a real run on 2026-07-25 before it was added.
+This is the visual answer to *"is your pipeline actually idempotent?"*: the two edges into `SKIPPED_UNCHANGED` encode consecutive zero-write re-runs, while both terminal states re-enter `CLAIMED` if the parquet is missing or the etag changes. The `[*] --> FAILED` edge is not decorative either: a partition whose FIRST probe is rate-limited has no prior state, and refusing that transition crashed a real run on 2026-07-25 before it was added.
 
-## D3 — Medallion lineage and the schema-drift contract
+## D3: Medallion lineage and the schema-drift contract
 
 [`medallion-lineage.mmd`](diagrams/medallion-lineage.mmd) · [`medallion-lineage.svg`](diagrams/medallion-lineage.svg)
 
@@ -128,9 +128,9 @@ flowchart TB
     note2 -.-> u
 ```
 
-A reviewer should see **in one image** exactly what problem the conform layer solves: which columns are renamed, which are dropped and why, and which are null by construction rather than merely missing. The two note nodes carry the facts that are easiest to get wrong — that `cbd_congestion_fee` postdates 2025-01, and that a NULL in `driver_pay` means "this service publishes no such column" and not "zero".
+A reviewer should see **in one image** exactly what problem the conform layer solves: which columns are renamed, which are dropped and why, and which are null by construction rather than merely missing. The two note nodes carry the facts that are easiest to get wrong: that `cbd_congestion_fee` postdates 2025-01, and that a NULL in `driver_pay` means "this service publishes no such column" and not "zero".
 
-## D4 — Data-quality gate flow
+## D4: Data-quality gate flow
 
 [`dq-gate-flow.mmd`](diagrams/dq-gate-flow.mmd) · [`dq-gate-flow.svg`](diagrams/dq-gate-flow.svg)
 
@@ -154,7 +154,7 @@ flowchart TB
 
 The invariant node is what stops a builder from quietly deleting inconvenient rows. It is the reason DQ results are a **queryable fact table** rather than log output: a log tells you a check ran, a fact table lets you ask what the rate was in 2025-03 and whether it moved.
 
-## D5 — Partition pruning, and why A1 returned NULL
+## D5: Partition pruning, and why A1 returned NULL
 
 [`partition-pruning.mmd`](diagrams/partition-pruning.mmd) · [`partition-pruning.svg`](diagrams/partition-pruning.svg)
 
@@ -182,7 +182,7 @@ one measured a WIN: the median delta was -3.4 ms with a 95% CI of -4.4 to -2.4 m
 The value of partitioning remains a function of partition count; the 159-file full
 scope has not been run.
 
-## D6 — Benchmark protocol
+## D6: Benchmark protocol
 
 [`benchmark-protocol.mmd`](diagrams/benchmark-protocol.mmd) · [`benchmark-protocol.svg`](diagrams/benchmark-protocol.svg)
 

@@ -32,7 +32,7 @@ def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
     def guarded(self: socket.socket, address: object, *args: object, **kwargs: object) -> object:
         host = address[0] if isinstance(address, tuple) else str(address)
         if str(host) not in _LOCAL_HOSTS:
-            raise RuntimeError(f"blocked network call to {host!r} — tests must run offline")
+            raise RuntimeError(f"blocked network call to {host!r}; tests must run offline")
         return real(self, address, *args, **kwargs)  # type: ignore[arg-type]
 
     monkeypatch.setattr(socket.socket, "connect", guarded)

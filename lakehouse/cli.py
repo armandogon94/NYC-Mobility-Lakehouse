@@ -2,8 +2,8 @@
 
 The stages ``00_bootstrap.py`` … ``06_report.py`` are deliberately thin: each is
 a ``main()`` plus an ``argparse`` block confined to the ``__main__`` guard, so
-they stay importable and testable. Everything they share — flag names, scope
-resolution, service/month narrowing — lives here so the flags are genuinely
+they stay importable and testable. Everything they share (flag names, scope
+resolution, service/month narrowing) lives here so the flags are genuinely
 uniform rather than uniform by coincidence.
 """
 
@@ -70,7 +70,7 @@ class StageContext:
     Attributes
     ----------
     scope
-        The narrowed scope config — ``--services`` and ``--months`` are applied
+        The narrowed scope config; ``--services`` and ``--months`` are applied
         here, so a stage never has to filter again.
     sources
         Validated ``cfg/sources.yaml``.

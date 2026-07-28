@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# dq_rules.yaml — 14 rules. One post-hoc threshold change is disclosed below.
+# dq_rules.yaml: 14 rules. One post-hoc threshold change is disclosed below.
 #
 # The predicate SQL lives in dq/rules.py (pure, unit-tested against a
 # hand-labelled fixture). This file carries only what a human tunes:
@@ -9,7 +9,7 @@
 # THRESHOLDS ARE A JUDGEMENT CALL AND ARE TREATED AS ONE. Any change to a
 # threshold must be its own commit with a rationale in the message. The failure
 # mode being defended against is loosening thresholds until the data looks
-# clean — which is how a lakehouse ends up publishing that dirty data is clean.
+# clean, which is how a lakehouse ends up publishing that dirty data is clean.
 #
 # `threshold` is the fraction of rows in a (rule, service, partition) cell that
 # may fail before the build halts. ERROR-severity rules route failing rows to
@@ -29,7 +29,7 @@ rules:
   - rule_id: dropoff_after_pickup
     description: >-
       Dropoff timestamp is strictly after the pickup timestamp. Threshold raised
-      from 1.0% to 2.5% on 2026-07-25 against a measurement, not a wish — see the
+      from 1.0% to 2.5% on 2026-07-25 against a measurement, not a wish. See the
       commit message for the breakdown. Zero-duration trips (dropoff == pickup to
       the second) are a documented meter artefact, not a pipeline defect, and they
       dominate the failures.
@@ -59,7 +59,7 @@ rules:
     description: >-
       base_fare + tips + tolls + surcharges + cbd_congestion_fee equals
       total_amount to within two cents. fhvhv is excluded because it publishes
-      no total_amount — conform/fhvhv.py derives it from the same components,
+      no total_amount; conform/fhvhv.py derives it from the same components,
       so the rule would be tautological there.
     severity: warn
     services: [yellow, green]
@@ -95,7 +95,7 @@ rules:
     origin: brief-proposed
 
   - rule_id: trip_miles_within_bounds
-    description: Trip distance is under 500 miles — beyond that it is a meter fault.
+    description: Trip distance is under 500 miles; beyond that it is a meter fault.
     severity: warn
     services: [yellow, green, fhvhv]
     threshold: 0.01

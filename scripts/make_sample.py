@@ -1,12 +1,12 @@
 #!/usr/bin/env python
-"""Regenerate ``data/sample/`` — the only committed trip data in the repository.
+"""Regenerate ``data/sample/``: the only committed trip data in the repository.
 
 **This is the only script allowed to write into ``data/sample/``.** Run it rarely,
 and never in CI.
 
-The sample is not a random slice. It deliberately preserves dirty rows — trips with
+The sample is not a random slice. It deliberately preserves dirty rows: trips with
 a pickup timestamp outside the file's month, negative totals, zero distance with a
-nonzero fare, null passenger counts, and dropoff-before-pickup — because a
+nonzero fare, null passenger counts, and dropoff-before-pickup, because a
 data-quality test suite that has never been shown a row it should reject is not a
 test suite.
 
@@ -39,7 +39,7 @@ from lakehouse.runmeta import configure_logging, run_meta
 from lakehouse.session import session
 
 #: Per-service predicates that identify a genuinely dirty row worth preserving.
-#: Written against the BRONZE column names, which differ per service — that is the
+#: Written against the BRONZE column names, which differ per service; that is the
 #: whole point of the conform layer, and the sample has to exercise it.
 DIRTY_PREDICATES: dict[str, str] = {
     "yellow": (
@@ -172,7 +172,7 @@ def main() -> int:
             )
 
     if not manifest["files"]:
-        print("no bronze partitions found — run `make ingest SCOPE=smoke` first")
+        print("no bronze partitions found; run `make ingest SCOPE=smoke` first")
         return 1
 
     (sample_dir / "MANIFEST.json").write_text(

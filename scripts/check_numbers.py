@@ -298,7 +298,7 @@ def main() -> int:
     """
     allowed, artifacts = measured_renderings()
     if not artifacts:
-        print("check_numbers: no report artifacts yet — run `make count` first.")
+        print("check_numbers: no report artifacts yet; run `make count` first.")
         # Nothing measured yet is not a failure on a fresh clone; a README with
         # numbers and no artifacts IS, and that is caught below.
     print(

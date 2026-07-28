@@ -1,4 +1,4 @@
-"""Hive path algebra for the lake. Pathlib only — never string concatenation.
+"""Hive path algebra for the lake. Pathlib only, never string concatenation.
 
 The layout is the *contract* between the write path and the read path. Nothing
 else crosses that boundary: ``ingestion/`` writes these paths, ``dbt/`` and
@@ -125,7 +125,7 @@ def partition_tmp_file(lake_root: Path, layer: Layer, service: str, year: int, m
 def layer_glob(lake_root: Path, layer: Layer) -> str:
     """Local glob matching every partition file in a layer.
 
-    Local globs are fine — the gotcha-G2 prohibition is specific to HTTPS,
+    Local globs are fine; the gotcha-G2 prohibition is specific to HTTPS,
     where CloudFront exposes no LIST operation. On a local filesystem DuckDB
     expands the pattern itself and reads the hive keys as columns.
 

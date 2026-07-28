@@ -58,7 +58,7 @@ class ScopeConfig(_Frozen):
         Inclusive ``YYYY-MM`` list. Expanded by :meth:`partitions`.
     remote_threads
         DuckDB ``threads`` for remote scans. Threads are the CloudFront
-        rate-limit dial, not just the CPU dial (see ADR-0003) — 1 or 2 only.
+        rate-limit dial, not just the CPU dial (see ADR-0003): 1 or 2 only.
     local_threads
         DuckDB ``threads`` for local lake scans.
     http_sleep_s
@@ -103,8 +103,8 @@ class ScopeConfig(_Frozen):
         Returns
         -------
         tuple of (str, int, int)
-            One triple per partition, ordered service-major then chronological
-            — the order a backfill walks them in.
+            One triple per partition, ordered service-major then chronological,
+            which is the order a backfill walks them in.
         """
         out: list[tuple[str, int, int]] = []
         for service in self.services:
@@ -137,7 +137,7 @@ class SourceSpec(_Frozen):
     distance_col, total_col, tip_col
         The other renamed measures.
     airport_fee_col
-        ``Airport_fee`` for yellow/green, ``airport_fee`` for fhvhv — the case
+        ``Airport_fee`` for yellow/green, ``airport_fee`` for fhvhv. The case
         drift axis, spelled out rather than lower-cased away.
     has_passenger_count, has_driver_pay
         Null-by-construction contract inputs (DQ rule 14).
@@ -168,7 +168,7 @@ class SourceSpec(_Frozen):
         if any(ch in self.filename_template for ch in "{}*?[]" if ch in "*?[]"):
             raise ValueError("filename_template must not contain glob metacharacters (gotcha G2)")
         if self.dropped_cols and not self.dropped_reason:
-            raise ValueError("dropped_cols requires dropped_reason — a silent drop is a bug")
+            raise ValueError("dropped_cols requires dropped_reason; a silent drop is a bug")
         return self
 
 
@@ -220,7 +220,7 @@ class SourcesConfig(_Frozen):
 class DQRuleSpec(_Frozen):
     """One data-quality rule as configured.
 
-    The SQL predicate itself lives in :mod:`dq.rules` — keeping it in Python
+    The SQL predicate itself lives in :mod:`dq.rules`; keeping it in Python
     keeps it unit-testable against a fixture. This model carries only the
     parts a human tunes: severity, which services it applies to, and the
     partition fail-rate threshold above which an ERROR halts the build.

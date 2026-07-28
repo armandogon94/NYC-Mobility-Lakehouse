@@ -244,6 +244,6 @@ def test_silver_is_row_preserving(con, offline_scope, lake_root, fixture_sample_
         f"SELECT count(*) FROM read_parquet('{lake_root}/silver/**/*.parquet')"
     ).fetchone()[0]
     assert bronze == silver, (
-        "conform must never filter — dropping rows is the DQ layer's job, where it is "
+        "conform must never filter; dropping rows is the DQ layer's job, where it is "
         "counted and quarantined rather than silently lost"
     )

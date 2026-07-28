@@ -51,7 +51,7 @@ def _count_service_remote(urls: list[str], *, memory_limit: str, threads: int) -
     Parameters
     ----------
     urls
-        Explicit URL list — never a glob (gotcha G2).
+        Explicit URL list, never a glob (gotcha G2).
     memory_limit
         DuckDB memory limit for the session.
     threads
@@ -64,7 +64,7 @@ def _count_service_remote(urls: list[str], *, memory_limit: str, threads: int) -
     """
     url_list = ", ".join(f"'{u}'" for u in urls)
     sql = (
-        "SELECT filename, count(*) AS rows "  # noqa: S608 — url list is built from validated cfg
+        "SELECT filename, count(*) AS rows "  # noqa: S608, url list is built from validated cfg
         f"FROM read_parquet([{url_list}], union_by_name=true, filename=true) "
         "GROUP BY filename"
     )

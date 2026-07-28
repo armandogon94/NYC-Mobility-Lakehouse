@@ -2,7 +2,7 @@
 
 AC-4 / spec conflict C2: the invariant is **one writer**, not one mention.
 ``grep -rn "memory_limit" --include='*.py' ingestion lakehouse dq bench dashboard
-orchestration`` must return exactly one file — this one. ``tests/lakehouse/
+orchestration`` must return exactly one file: this one. ``tests/lakehouse/
 test_session.py`` mentions it too, on purpose, because an untested invariant is
 a comment.
 
@@ -33,7 +33,7 @@ log = structlog.get_logger(__name__)
 Profile = Literal["remote", "local"]
 
 #: Retry PRAGMAs. 8 attempts with a 3 s base and doubling backoff is the
-#: measured mitigation for gotcha G1 — it survives a short WAF penalty without
+#: measured mitigation for gotcha G1; it survives a short WAF penalty without
 #: turning a long one into a hot loop.
 _HTTP_PRAGMAS: tuple[str, ...] = (
     "SET http_retries=8",

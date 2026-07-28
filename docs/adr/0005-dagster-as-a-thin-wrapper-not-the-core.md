@@ -1,4 +1,4 @@
-# ADR-0005 — Dagster is a thin wrapper; deleting it must cost one slice, not the project
+# ADR-0005: Dagster is a thin wrapper; deleting it must cost one slice, not the project
 
 **Status:** accepted · **Date:** 2026-07-25 · **Deciders:** Armando Gonzalez
 
@@ -24,7 +24,7 @@ calls**. It owns no logic. Concretely:
 
 All three are asserted by `tests/test_architecture.py`, including a per-stage test
 that imports each stage in a subprocess with `orchestration` blocked by a
-`sys.meta_path` hook — the cheap stand-in for `mv orchestration /tmp && make all`.
+`sys.meta_path` hook, the cheap stand-in for `mv orchestration /tmp && make all`.
 
 **The documented fallback: if the dagster / dagster-dbt / dbt-core trio ever fails
 to resolve, drop Dagster.** Never unpin `dbt-core` to make Dagster fit.

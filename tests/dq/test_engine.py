@@ -2,7 +2,7 @@
 
 The load-bearing assertion is the accounting invariant. If
 ``count(clean) + count(quarantine) != count(silver)`` then rows went missing, and
-the whole data-quality story collapses — a scorecard that reports on a set it has
+the whole data-quality story collapses: a scorecard that reports on a set it has
 silently shrunk is worse than no scorecard.
 """
 
@@ -77,7 +77,7 @@ def test_the_headline_rule_is_error_severity():
 
 def test_fhvhv_is_excluded_from_fare_reconciliation():
     # Its total is DERIVED from exactly those components, so the rule would be
-    # tautological — it would report a perfect 0% and mean nothing.
+    # tautological; it would report a perfect 0% and mean nothing.
     ids = {r.rule_id for r in rules_for(load_dq(), "fhvhv")}
     assert "fare_components_reconcile" not in ids
 
@@ -145,7 +145,7 @@ def test_committed_macro_is_current(tmp_path):
     regenerated = write_error_predicate_macro(load_dq(), tmp_path)
     assert COMMITTED_MACRO.exists(), "run `make dq` to generate dbt/macros/dq_error_predicate.sql"
     assert regenerated.read_text(encoding="utf-8") == COMMITTED_MACRO.read_text(encoding="utf-8"), (
-        "dbt/macros/dq_error_predicate.sql is stale — regenerate with `make dq`"
+        "dbt/macros/dq_error_predicate.sql is stale; regenerate with `make dq`"
     )
 
 

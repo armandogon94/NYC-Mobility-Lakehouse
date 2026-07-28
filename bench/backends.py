@@ -20,7 +20,7 @@ The supported backends:
     whole files.
 ``local_parquet_flat``
     The same rows in one directory with no partition keys in the path. Same
-    Parquet, same compression, same row-group size — only the layout differs, which
+    Parquet, same compression, same row-group size; only the layout differs, which
     is what isolates pruning as the variable.
 ``duckdb_native``
     Rows materialised into a DuckDB table inside the catalogue. The interesting
@@ -124,7 +124,7 @@ def remote_relation(scope: ScopeConfig, sources: SourcesConfig) -> str:
     """Build the SQL fragment reading the scope directly from CloudFront.
 
     The remote files are *bronze-shaped*, not silver-shaped, so the fragment
-    conforms them inline. That keeps the comparison honest — the remote backend is
+    conforms them inline. That keeps the comparison honest: the remote backend is
     asked for the same 16 columns as every other backend, and it pays the conform
     cost that a real remote-only query would pay.
 

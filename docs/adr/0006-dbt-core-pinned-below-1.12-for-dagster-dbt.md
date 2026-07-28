@@ -1,4 +1,4 @@
-# ADR-0006 — Pin dbt-core at 1.11.12, below the 1.12 that a naive install resolves
+# ADR-0006: Pin dbt-core at 1.11.12, below the 1.12 that a naive install resolves
 
 **Status:** accepted · **Date:** 2026-07-25 · **Deciders:** Armando Gonzalez
 
@@ -12,7 +12,7 @@ actually resolving and installing:
 | `dbt-core` | **1.12.0** | `==1.11.12` | `dagster-dbt` 0.29.15 requires `dbt-core<1.12,>=1.7` |
 | `dagster` | 1.13.15 | `==1.13.15` | `dagster-dbt` 0.29.15 pins it **exactly** |
 | `dbt-duckdb` | 1.10.1 | `==1.10.1` | requires `dbt-core>=1.8.0`, `duckdb>=1.0.0` |
-| `duckdb` | 1.5.5 | `==1.5.5` | — |
+| `duckdb` | 1.5.5 | `==1.5.5` | n/a |
 
 `uv add dbt-core` with no version resolves **1.12.0** and breaks the resolution.
 The failure is not obvious, because it surfaces as a `dagster-dbt` conflict rather

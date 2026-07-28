@@ -57,7 +57,7 @@ def main() -> int:
     started = time.perf_counter()
     # ONE scan. Group every month, then filter in Python: a second remote query to
     # get the total would double the cost and double the WAF exposure.
-    # The comparison is on DATE, not on the string rendering — '2025-12-01 00:00:00'
+    # The comparison is on DATE, not on the string rendering; '2025-12-01 00:00:00'
     # sorts AFTER '2025-12-01' lexicographically, which silently reported all of
     # December as out-of-year on the first attempt.
     with session(None, profile="remote", memory_limit="8GB", threads=1) as con:
@@ -100,7 +100,7 @@ def main() -> int:
         f"{elapsed:.1f} s, peak RSS {payload['peak_rss_gb']:.2f} GB"
     )
     if not out_of_year:
-        print("no pickup timestamps outside the declared year — a null result, honestly reported")
+        print("no pickup timestamps outside the declared year: a null result, honestly reported")
         return 0
     print(f"{offending:,} rows ({payload['fail_rate'] * 100:.6f}%) fall outside {args.year}:")
     for item in out_of_year:

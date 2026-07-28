@@ -1,4 +1,4 @@
-"""Dagster resources — thin adapters onto the same objects the CLI uses.
+"""Dagster resources: thin adapters onto the same objects the CLI uses.
 
 Nothing here holds logic. Each resource resolves configuration and hands back the
 exact object a numbered stage would build, which is what keeps ``orchestration/``

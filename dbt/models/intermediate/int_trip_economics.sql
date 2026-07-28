@@ -23,7 +23,7 @@ SELECT
     tips / nullif(base_fare, 0)                       AS tip_rate,
 
     -- Business question 3: what share of an fhvhv passenger fare reaches the
-    -- driver? NULL for yellow/green by construction — they publish no driver_pay,
+    -- driver? NULL for yellow/green by construction; they publish no driver_pay,
     -- and inventing a 0 here would drag the published share towards zero.
     driver_pay / nullif(total_amount, 0)              AS driver_pay_share,
 

@@ -1,6 +1,6 @@
 """HEAD-probing the upstream host: availability, size, and etag drift.
 
-A probe is the cheapest possible upstream question — it reads no data. It is
+A probe is the cheapest possible upstream question: it reads no data. It is
 also the operation most likely to trip the CloudFront WAF, because 159 HEADs in
 a tight loop is exactly the traffic shape the WAF penalises (gotcha G1). Every
 probe loop in this repo therefore sleeps between requests and is bounded.

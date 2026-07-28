@@ -1,5 +1,5 @@
 {#-
-  GENERATED FILE — do not edit by hand.
+  GENERATED FILE. Do not edit by hand.
   Written by dq/engine.py::write_error_predicate_macro from dq/rules.py.
   Regenerate with `make dq`. tests/dq/test_engine.py asserts it is current.
 

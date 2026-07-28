@@ -2,7 +2,7 @@
 
 Drift axis 1 is that ``cbd_congestion_fee`` exists in 2025+ files only, because
 the Manhattan CBD congestion charge took effect on 2025-01-05. A pipeline that
-handles this by accident — say, by selecting ``*`` — works right up until someone
+handles this by accident (say, by selecting ``*``) works right up until someone
 reads across the boundary, and then silently produces a column of zeros.
 
 The second half of this file is the more important one: when the city adds a

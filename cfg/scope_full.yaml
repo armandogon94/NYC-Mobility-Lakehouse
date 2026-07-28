@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# full scope — 2022-01 to 2026-05 across three services; 159 files, the full backfill
+# full scope: 2022-01 to 2026-05 across three services; 159 files, the full backfill
 #
 # Scope is the ONLY dial between a 3-file smoke run and a 159-file backfill.
 # Every numbered stage takes --scope and nothing else changes. Widening the

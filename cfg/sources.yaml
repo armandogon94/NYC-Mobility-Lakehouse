@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# sources.yaml — the upstream contract, per service.
+# sources.yaml: the upstream contract, per service.
 #
 # Every column name below was read from the live Parquet footers on 2026-07-25
 # (`parquet_schema()` over httpfs, four files, one request each):
@@ -30,7 +30,7 @@ services:
     distance_col: trip_distance
     total_col: total_amount
     tip_col: tip_amount
-    airport_fee_col: Airport_fee # capital A — drift axis 2
+    airport_fee_col: Airport_fee # capital A, drift axis 2
     has_passenger_count: true
     has_driver_pay: false
     min_valid_date: "2009-01-01"
@@ -60,7 +60,7 @@ services:
     distance_col: trip_miles
     total_col: "" # fhvhv has NO total_amount; conform/fhvhv.py derives it from components
     tip_col: tips
-    airport_fee_col: airport_fee # lowercase a — drift axis 2
+    airport_fee_col: airport_fee # lowercase a, drift axis 2
     has_passenger_count: false # null by construction (DQ rule 14)
     has_driver_pay: true # fhvhv only
     min_valid_date: "2019-02-01"

@@ -4,7 +4,7 @@
 Run this **once** before a backfill, never in a loop. At ``--scope full`` it
 issues 159 HEAD requests. Spec research observed a CloudFront WAF penalty after
 roughly 50–60 rapid requests; that approximate threshold was not measured by a
-recorded run in this repository — hence the mandatory ``--sleep``.
+recorded run in this repository, hence the mandatory ``--sleep``.
 
 Usage
 -----

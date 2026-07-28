@@ -1,5 +1,5 @@
 -- ─────────────────────────────────────────────────────────────────────────────
--- gold.fct_data_quality — a FACT TABLE, not a log.
+-- gold.fct_data_quality: a FACT TABLE, not a log.
 --
 -- This is the difference between "I cleaned the data" (a claim) and "0.0041 % of
 -- 2025-03 yellow rows carry a pickup timestamp outside the file's declared
@@ -7,7 +7,7 @@
 --
 -- Grain: one row per (rule_id, service, year, month, run_id). Because the run_id
 -- and git_sha are part of the row, fail rates are trendable across months AND
--- across code versions — a threshold change is visible in the data, not only in
+-- across code versions; a threshold change is visible in the data, not only in
 -- the git history.
 -- ─────────────────────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS gold.fct_data_quality (
@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS gold.fct_data_quality (
     evaluated_at  TIMESTAMP NOT NULL
 );
 
--- gold.quarantine_trip — rows that failed an ERROR-severity rule.
+-- gold.quarantine_trip: rows that failed an ERROR-severity rule.
 --
 -- Routed here, NEVER deleted. The accounting invariant asserted in tests is
 --     count(fct_trip) + count(quarantine_trip) == count(silver)

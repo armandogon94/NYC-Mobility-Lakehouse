@@ -55,7 +55,7 @@ endif
         guard-full-disk
 
 help: ## Show this help
-	@printf '\nnyc-mobility-lakehouse — targets (SCOPE=%s)\n\n' '$(SCOPE)'
+	@printf '\nnyc-mobility-lakehouse targets (SCOPE=%s)\n\n' '$(SCOPE)'
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
 	  | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[1m%-16s\033[0m %s\n", $$1, $$2}'
 	@printf '\nExample: make all SCOPE=smoke\n\n'
@@ -65,31 +65,31 @@ setup: ## Create .venv from the committed lockfile (never resolves)
 	@[ -f .env ] || cp .env.example .env
 	@echo "setup complete. Next: make bootstrap"
 
-bootstrap: ## Stage 00 — schemas, meta tables, zone dimension (idempotent)
+bootstrap: ## Stage 00: schemas, meta tables, zone dimension (idempotent)
 	$(PY) 00_bootstrap.py $(SCOPE_FLAGS)
 
 count: ## Measure the scope remotely (footers only) -> reports/scale.json
 	$(PY) 01_ingest_bronze.py $(SCOPE_FLAGS) --count-only
 
-ingest: bootstrap ## Stage 01 — land bronze through the manifest state machine
+ingest: bootstrap ## Stage 01: land bronze through the manifest state machine
 	$(PY) 01_ingest_bronze.py $(INGEST_FLAGS)
 
-silver: ## Stage 02 — conform three drifting sources onto UNIFIED_TRIP_SCHEMA
+silver: ## Stage 02: conform three drifting sources onto UNIFIED_TRIP_SCHEMA
 	$(PY) 02_build_silver.py $(SCOPE_FLAGS)
 
-dq: ## Stage 03 — evaluate 14 rules -> gold.fct_data_quality + quarantine
+dq: ## Stage 03: evaluate 14 rules -> gold.fct_data_quality + quarantine
 	$(PY) 03_data_quality.py $(SCOPE_FLAGS)
 
-marts: ## Stage 04 — dbt build (staging -> intermediate -> marts). Runs `dbt deps` if needed.
+marts: ## Stage 04: dbt build (staging -> intermediate -> marts). Runs `dbt deps` if needed.
 	$(PY) 04_build_marts.py $(SCOPE_FLAGS)
 
-bench: ## Stage 05 — published sweep: 3 backends x 10 queries; remote not run
+bench: ## Stage 05: published sweep of 3 backends x 10 queries; remote not run
 	$(PY) 05_benchmark.py $(SCOPE_FLAGS)
 
-ablations: ## Stage 05 — the six ablations with mechanical verdicts
+ablations: ## Stage 05: the six ablations with mechanical verdicts
 	$(PY) 05_benchmark.py $(SCOPE_FLAGS) --ablations all
 
-report: ## Stage 06 — render README tables + RESULTS.md from reports/*.json
+report: ## Stage 06: render README tables + RESULTS.md from reports/*.json
 	$(PY) 06_report.py $(SCOPE_FLAGS)
 
 figures: ## Regenerate every figure referenced by the README (never hand-exported)

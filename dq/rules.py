@@ -13,7 +13,7 @@ Keeping the predicates pure has three consequences that matter:
 
 Each predicate is written so that **TRUE means the row is good**. The engine
 counts ``NOT (predicate)`` as failures, and NULL-safety is handled explicitly per
-rule rather than left to SQL's three-valued logic — an unhandled NULL silently
+rule rather than left to SQL's three-valued logic: an unhandled NULL silently
 becomes "not a failure", which is exactly how a data-quality report ends up
 reporting zero problems.
 """
@@ -119,7 +119,7 @@ def _total_amount_non_negative(_year: int, _month: int) -> str:
     Returns
     -------
     str
-        SQL predicate. NULL totals pass — that is rule 5's business, not this one.
+        SQL predicate. NULL totals pass; that is rule 5's business, not this one.
     """
     return "total_amount IS NULL OR total_amount >= 0"
 
@@ -322,7 +322,7 @@ def _trip_id_unique_within_partition(_year: int, _month: int) -> str:
 
 
 #: Every rule, keyed by id. The order matches cfg/dq_rules.yaml, and
-#: tests/dq/test_rules.py asserts the two agree exactly — a rule configured but
+#: tests/dq/test_rules.py asserts the two agree exactly: a rule configured but
 #: not implemented (or vice versa) is a silently missing check.
 RULES: Final[dict[str, Rule]] = {
     "pickup_ts_in_file_month": Rule("pickup_ts_in_file_month", _pickup_ts_in_file_month),
@@ -376,7 +376,7 @@ def predicate(rule_id: str, year: int, month: int) -> str:
     if rule_id not in RULES:
         raise KeyError(
             f"no predicate implemented for rule {rule_id!r}. cfg/dq_rules.yaml and dq/rules.py "
-            "must agree exactly — a configured rule with no implementation is a check that "
+            "must agree exactly: a configured rule with no implementation is a check that "
             "silently never runs."
         )
     return RULES[rule_id].predicate(year, month)

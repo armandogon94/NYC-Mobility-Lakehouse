@@ -3,12 +3,12 @@
 Gotcha G1, observed during spec research but not measured by a recorded run in
 this repository: after roughly 50–60 rapid range/HEAD requests, **every** request
 to ``d37ci6vzurychx.cloudfront.net`` returned ``HTTP/2 403`` with a 919-byte
-CloudFront ``Request blocked.`` body — including files that succeeded seconds
+CloudFront ``Request blocked.`` body, including files that succeeded seconds
 earlier.
 
 The consequence for design is that a 403 from this host is **not** an
 authorization failure and must never be treated as fatal. It is a rate-limit
-signal, and the correct response is to stop, back off, and resume — which the
+signal, and the correct response is to stop, back off, and resume, which the
 manifest makes cost one file rather than the whole run.
 """
 
@@ -56,7 +56,7 @@ _FATAL_MARKERS: tuple[str, ...] = (
     "http 404",
     "404 (not found)",
     "no files found",
-    "internal server error",  # what an HTTPS glob raises — a code bug, not a rate limit (G2)
+    "internal server error",  # what an HTTPS glob raises: a code bug, not a rate limit (G2)
 )
 
 
@@ -68,7 +68,7 @@ class Disposition(Enum):
 
     RETRY_LATER = "RETRY_LATER"
     """Rate-limited (CloudFront WAF penalty box). Abandon the run cleanly and
-    resume in a later session — retrying in-process only lengthens the penalty."""
+    resume in a later session; retrying in-process only lengthens the penalty."""
 
     FATAL = "FATAL"
     """A real error: a missing file, or a bug such as a glob in a URL."""
@@ -114,7 +114,7 @@ def classify(exc: BaseException) -> Classification:
         return Classification(
             Disposition.RETRY_LATER,
             "CloudFront WAF rate limit (403 / 'Request blocked.'); "
-            "not an authorization failure — see ADR-0003",
+            "not an authorization failure; see ADR-0003",
         )
     if any(marker in text for marker in _FATAL_MARKERS):
         return Classification(Disposition.FATAL, f"non-retryable upstream error: {exc}")
@@ -215,5 +215,5 @@ def with_retries(
                 raise
             if attempt < max_attempts:
                 sleep(backoff_seconds(attempt))
-    assert last is not None  # noqa: S101 — unreachable unless max_attempts < 1
+    assert last is not None  # noqa: S101, unreachable unless max_attempts < 1
     raise last

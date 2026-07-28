@@ -35,7 +35,7 @@ done
 if [ -n "${SCOPE:-}" ] && [ "${SCOPE}" != "ci" ]; then
   banner "NOTE: SCOPE=${SCOPE} reaches the network from inside a container"
   echo "  The offline path is SCOPE=ci, which reads the committed 3,000-row sample."
-  echo "  Benchmarks are NOT valid from in here at any scope — see ADR-0007."
+  echo "  Benchmarks are NOT valid from in here at any scope; see ADR-0007."
 fi
 
 banner "starting"

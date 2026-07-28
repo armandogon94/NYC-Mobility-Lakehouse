@@ -6,7 +6,7 @@ if a tab changes, re-running this is one command, and a reviewer can confirm the
 image matches the code.
 
 **Seeded public data only.** The capture runs against marts built from NYC TLC open
-public data — public by definition — and never against a lake containing anything
+public data (public by definition) and never against a lake containing anything
 else. There is no personal data anywhere in this repository to leak.
 
 Starts the dashboard itself on this repo's assigned port (3260, never Streamlit's

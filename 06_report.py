@@ -587,11 +587,9 @@ def table6(findings: dict[str, Any] | None) -> str:
     for r in findings["rows"]:
         question = str(r["question"])
         metric = str(r["metric"])
-        observed = (
-            str(r["observed"]).replace(" — ", ": ") if r.get("observed") is not None else None
-        )
+        observed = str(r["observed"]) if r.get("observed") is not None else None
         raw_delta = str(r["delta"])
-        delta = "" if raw_delta == "—" else raw_delta.replace(" — ", ": ")
+        delta = "" if raw_delta == "n/a" else raw_delta
         caveat = str(r["caveat"])
 
         # Backward-compatible truth correction for the committed June-only
@@ -739,7 +737,7 @@ def render_readme_block(artifacts: dict[str, Any]) -> str:
         ("on-disk sizes", artifacts["lake"]),
     )
     per_row_provenance = "; ".join(
-        f"{label} `{format_git_provenance(artifact['run_meta']).replace(' — ', '; ')}`"
+        f"{label} `{format_git_provenance(artifact['run_meta'])}`"
         for label, artifact in provenance_sources
         if artifact and artifact.get("run_meta")
     )

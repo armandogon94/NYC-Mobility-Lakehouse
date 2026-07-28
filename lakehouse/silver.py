@@ -1,4 +1,4 @@
-"""Medallion layer 2 — the unified schema, materialised from bronze on disk.
+"""Medallion layer 2: the unified schema, materialised from bronze on disk.
 
 **Silver reads bronze Parquet. It never re-fetches from the network.** That single
 rule is what makes the raw layer worth having: a reference repo in this portfolio
@@ -135,7 +135,7 @@ def build_partition(
     if rows_out != rows_in:
         raise RuntimeError(
             f"{service} {year}-{month:02d}: silver wrote {rows_out} rows from {rows_in} bronze "
-            "rows. Conform must be row-preserving — filtering belongs in the DQ layer, where "
+            "rows. Conform must be row-preserving; filtering belongs in the DQ layer, where "
             "it is counted and quarantined rather than silently dropped."
         )
 

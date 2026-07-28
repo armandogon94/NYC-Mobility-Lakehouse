@@ -1,14 +1,14 @@
-# AGENT BRIEF — 26-nyc-mobility-lakehouse
+# AGENT BRIEF: 26-nyc-mobility-lakehouse
 
-> **Repo:** `26-nyc-mobility-lakehouse` (local only — **no GitHub remote yet, do not create one**)
+> **Repo:** `26-nyc-mobility-lakehouse` (local only, **no GitHub remote yet, do not create one**)
 > **Priority:** P0 flagship Data-Engineering exhibit · **Budget:** ~60–80 focused hours over 3–4 weeks,
 > plus 6–10 h of *unattended* wall-clock for the `full` backfill spread across 3–4 sessions.
 > **Written:** 2026-07-25, against a fresh repo at its initial commit. Working tree clean.
 > **Source of truth:** `_specs/26-nyc-mobility-lakehouse.json` (84 KB). This brief is that spec made
-> executable. Where the two disagree, this brief wins — the conflicts are resolved explicitly in §0.3.
+> executable. Where the two disagree, this brief wins; the conflicts are resolved explicitly in §0.3.
 > **Executing agent:** read this file top to bottom, then execute §5 in order. Do not re-litigate the
 > conventions in `../REFERENCE-STYLE-GUIDE.md` or `../PORT-ALLOCATION.md`. Do not ask clarifying
-> questions — see A5.
+> questions. See A5.
 
 ---
 
@@ -28,7 +28,7 @@ Therefore:
   ablations may return NULL (§5 Slice 6, and `risks[1]` in the spec). Every one of them is a finding.
 - **A table of six ablations that all return WIN is evidence of a broken measurement protocol, not
   evidence of skill.** If that happens, you must say so in the README and re-examine the protocol.
-- **Fabricating, rounding-up, or hand-typing a number is disqualifying.** Not "discouraged" —
+- **Fabricating, rounding-up, or hand-typing a number is disqualifying.** Not "discouraged":
   disqualifying. If `make count SCOPE=full` measures 968,431,207 rows, the README headline is
   **"968 million real trip records."** It is not "1 billion," not "~1B," not "nearly a billion."
 - **If a number cannot be traced to a JSON artifact produced by a `make` target, it does not go in
@@ -38,44 +38,44 @@ Therefore:
 This is enforced mechanically, not by good intentions: see §8.3 (`docs-drift.yml`) and §9 (AC-2, AC-3,
 AC-10, AC-11).
 
-### 0.2 Machine ground truth — and what is deliberately *not* relevant here
+### 0.2 Machine ground truth: and what is deliberately *not* relevant here
 
 Measured on the owner's actual machine (Apple Silicon, 10 cores = 4 performance + 6 efficiency,
 32 GB RAM, ~150 GB free):
 
 | Fact | Value | Source label | Relevance to THIS project |
 |---|---|---|---|
-| Core topology | 4 performance + 6 efficiency = 10 | owner-machine measured | **HIGH** — sets the A6 thread grid `1/2/4/8/10` and predicts scaling flattens after ~4 threads |
-| RAM | 32 GB, hard project ceiling 24.0 GB | owner-machine measured | **HIGH** — AC-4 gate |
-| Free disk | ~150 GB | owner-machine measured | **HIGH** — the ≈45 GB `full` footprint was a planning estimate, not measured in this repository; Makefile conservatively refuses `full` under 60 GB free |
+| Core topology | 4 performance + 6 efficiency = 10 | owner-machine measured | **HIGH**: sets the A6 thread grid `1/2/4/8/10` and predicts scaling flattens after ~4 threads |
+| RAM | 32 GB, hard project ceiling 24.0 GB | owner-machine measured | **HIGH**: AC-4 gate |
+| Free disk | ~150 GB | owner-machine measured | **HIGH**: the ≈45 GB `full` footprint was a planning estimate, not measured in this repository; Makefile conservatively refuses `full` under 60 GB free |
 | LightGBM 100 rounds, 300k × 30 f32, 10 threads | 2.4 s (Low Power Mode) | owner-machine measured | **NONE**: no gradient boosting in this repo |
 | XGBoost 100 rounds, hist, depth 8 | 1.5 s (Low Power Mode) | owner-machine measured | **NONE** |
 | matmul 2048³ CPU / MPS | 16.0 / 8.3 ms/op, 1.9× (Low Power Mode) | owner-machine measured | **NONE** |
-| `torch.get_num_threads()` default | 4, not 10 | owner-machine measured | **NONE** — there is no torch dependency |
+| `torch.get_num_threads()` default | 4, not 10 | owner-machine measured | **NONE**: there is no torch dependency |
 | `torch.nn.MultiheadAttention` stalls on MPS | verified, reproduced | owner-machine measured | **NONE** |
 
 **Say this in the README prerequisites, because it is a genuine difference from the sibling repos:**
-this project has **no GPU, no MPS, no CUDA, no PyTorch, and no model training**, and — unlike the
-LightGBM/XGBoost repos in this portfolio — **nothing here needs `brew install libomp`**. DuckDB,
+this project has **no GPU, no MPS, no CUDA, no PyTorch, and no model training**, and, unlike the
+LightGBM/XGBoost repos in this portfolio, **nothing here needs `brew install libomp`**. DuckDB,
 dbt-duckdb, and Dagster all ship self-contained wheels. Do not import a single ML-hardware caveat
 into this README; it would be noise, and noise that a reviewer can tell is copy-pasted.
 
 **One inference you may draw from the topology (this is reasoning, not a measurement):** with 4
 performance and 6 efficiency cores, A6 thread scaling is expected to be roughly linear to 4 threads
 and then flatten or regress at 8–10, because the E-cores contribute far less per thread and DuckDB's
-scheduler treats all 10 as equivalent. **Do not publish that as a result — publish what you measure.**
+scheduler treats all 10 as equivalent. **Do not publish that as a result; publish what you measure.**
 It is written here only so a flat 4→10 curve reads as expected physics rather than as a bug.
 
-### 0.3 Spec conflicts, resolved here — do not re-litigate
+### 0.3 Spec conflicts, resolved here: do not re-litigate
 
 The source spec is unusually good but contains three internal contradictions. They are resolved as
 follows, and each resolution gets a one-paragraph ADR so a reviewer sees the reasoning:
 
 | # | Conflict | Resolution | Record in |
 |---|---|---|---|
-| C1 | Spec mandates the numbered-root-script entrypoint pattern (`00_bootstrap.py` … `06_report.py`, "`ls` at root IS the architecture diagram") **and** AC-12's "≤ 10 visible non-directory entries at repo root." Those cannot both hold — the naive root has 18. | Publication review adds the required `DATA_NOTICE.md`, so the root budget is **11 visible non-pipeline files** + the **7 numbered pipeline stages**, which are the documented architecture surface and are exempt. Concretely the 11 are: `README.md`, `LICENSE`, `DATA_NOTICE.md`, `Makefile`, `pyproject.toml`, `uv.lock`, `CHANGELOG.md`, `Dockerfile`, `docker-compose.yml`, `docker-compose.override.yml`, `entrypoint.sh`. **`requirements.txt` is dropped** — `uv.lock` is the lock, and an unpinned generated export at root is dead weight; if a `pip`-only consumer ever needs it, `uv export` writes it to `docs/requirements.export.txt` at release time. The AC-12 check counts non-pipeline files only. | `docs/adr/0009-root-file-budget.md` |
-| C2 | AC-4 demands `grep -c 'memory_limit' --include='*.py' -r . == 1`. This becomes unsatisfiable the moment a test asserts the PRAGMA is set — which AC-4 itself implies you should do. | The invariant is **one *writer***, not one *mention*. The check is scoped to library code and excludes tests: `grep -rc "memory_limit" --include='*.py' ingestion lakehouse dq bench dashboard orchestration \| grep -v ':0' ` must return exactly `lakehouse/session.py:1`. `tests/lakehouse/test_session.py` is expected to mention it and is expected to. | `docs/adr/0009` (same ADR, second paragraph) |
-| C3 | AC-2 greps the README for `[0-9]{3},[0-9]{3},[0-9]{3}` and requires every match to "also appear in `reports/scale.json`" — but JSON stores `292903661`, not `292,903,661`, so the check can never pass. | The comparison is against the **comma-formatted rendering** of every integer in `scale.json`. `scripts/check_numbers.py` loads `scale.json`, formats every integer with `f"{n:,}"`, and asserts the README's grouped-digit matches are a subset of that set. That script is what CI runs; the raw grep in the spec is the intent, not the implementation. | `scripts/check_numbers.py` docstring + AC-2 below |
+| C1 | Spec mandates the numbered-root-script entrypoint pattern (`00_bootstrap.py` … `06_report.py`, "`ls` at root IS the architecture diagram") **and** AC-12's "≤ 10 visible non-directory entries at repo root." Those cannot both hold: the naive root has 18. | Publication review adds the required `DATA_NOTICE.md`, so the root budget is **11 visible non-pipeline files** + the **7 numbered pipeline stages**, which are the documented architecture surface and are exempt. Concretely the 11 are: `README.md`, `LICENSE`, `DATA_NOTICE.md`, `Makefile`, `pyproject.toml`, `uv.lock`, `CHANGELOG.md`, `Dockerfile`, `docker-compose.yml`, `docker-compose.override.yml`, `entrypoint.sh`. **`requirements.txt` is dropped**: `uv.lock` is the lock, and an unpinned generated export at root is dead weight; if a `pip`-only consumer ever needs it, `uv export` writes it to `docs/requirements.export.txt` at release time. The AC-12 check counts non-pipeline files only. | `docs/adr/0009-root-file-budget.md` |
+| C2 | AC-4 demands `grep -c 'memory_limit' --include='*.py' -r . == 1`. This becomes unsatisfiable the moment a test asserts the PRAGMA is set, which AC-4 itself implies you should do. | The invariant is **one *writer***, not one *mention*. The check is scoped to library code and excludes tests: `grep -rc "memory_limit" --include='*.py' ingestion lakehouse dq bench dashboard orchestration \| grep -v ':0' ` must return exactly `lakehouse/session.py:1`. `tests/lakehouse/test_session.py` is expected to mention it and is expected to. | `docs/adr/0009` (same ADR, second paragraph) |
+| C3 | AC-2 greps the README for `[0-9]{3},[0-9]{3},[0-9]{3}` and requires every match to "also appear in `reports/scale.json`", but JSON stores `292903661`, not `292,903,661`, so the check can never pass. | The comparison is against the **comma-formatted rendering** of every integer in `scale.json`. `scripts/check_numbers.py` loads `scale.json`, formats every integer with `f"{n:,}"`, and asserts the README's grouped-digit matches are a subset of that set. That script is what CI runs; the raw grep in the spec is the intent, not the implementation. | `scripts/check_numbers.py` docstring + AC-2 below |
 
 ### 0.4 Independently re-verified before you start (2026-07-25, by this brief, against PyPI)
 
@@ -84,7 +84,7 @@ The spec's pin set is tight and one lazy `uv add` breaks it. I re-checked it so 
 | Claim | Verified value | Verdict |
 |---|---|---|
 | `duckdb` latest | `1.5.5` | pin `==1.5.5` ✅ |
-| `dbt-core` latest | **`1.12.0`** — this is what a naive `uv add dbt-core` resolves | **DO NOT USE** ❌ |
+| `dbt-core` latest | **`1.12.0`**: this is what a naive `uv add dbt-core` resolves | **DO NOT USE** ❌ |
 | `dbt-core==1.11.12` exists | yes, uploaded `2026-07-01T13:17:43`, `requires-python >=3.10` | pin this ✅ |
 | `dagster-dbt==0.29.15` requires | `dbt-core<1.12,>=1.7` **and** `dagster==1.13.15` (exact), `requires-python <3.14,>=3.10` | confirms the `<1.12` cap ✅ |
 | `dbt-duckdb` latest | `1.10.1`, requires `dbt-core>=1.8.0`, `duckdb>=1.0.0`, `requires-python >=3.10` | pin `==1.10.1` ✅ |
@@ -94,30 +94,30 @@ The spec's pin set is tight and one lazy `uv add` breaks it. I re-checked it so 
 
 Source label: **PyPI JSON API, fetched 2026-07-25 by this brief.** Everything else numeric in this
 document is labeled either `[SPEC-MEASURED 2026-07-24/25]` (measured on this machine while the spec
-was researched) or `[TARGET — MUST BE MEASURED]`. There are no unlabeled numbers, and you may not add
+was researched) or `[TARGET: MUST BE MEASURED]`. There are no unlabeled numbers, and you may not add
 any.
 
 ---
 
 ## 1. Mission
 
-Build a **local, cloud-free medallion lakehouse over real NYC for-hire trip records** —
+Build a **local, cloud-free medallion lakehouse over real NYC for-hire trip records**:
 DuckDB remote-Parquet ingest into a hive-partitioned local lake, a frozen 16-column unified schema
 across three services whose schemas genuinely drift, dbt marts, a 14-rule data-quality *fact table*,
 Dagster-partitioned incremental backfills, and a four-backend × eight-query storage benchmark with
 bootstrap confidence intervals and mechanically-assigned `WIN | NULL | REGRESSION` verdicts. It is the
-**flagship Data Engineer exhibit** in Armando Gonzalez's portfolio — secondary signal for Data
-Scientist, deliberately *not* an AI/ML repo (see `risks[10]` and ADR-0008) — aimed at a reviewer who
+**flagship Data Engineer exhibit** in Armando Gonzalez's portfolio, secondary signal for Data
+Scientist, deliberately *not* an AI/ML repo (see `risks[10]` and ADR-0008), aimed at a reviewer who
 has seen fifty "bronze/silver/gold + dbt" bootcamp repos and needs one that measures its own claims.
 **"Done" means:** a fresh clone runs `docker compose up --build && make all SCOPE=smoke` green in under
 10 minutes with zero manual steps; every number in the README is rendered by `06_report.py` from a
 `reports/*.json` artifact and CI fails on any hand-edit; the `full` scope has actually been executed
-end-to-end and its measured row count — whatever it is — is the headline; and `reports/RESULTS.md`
+end-to-end and its measured row count, whatever it is, is the headline; and `reports/RESULTS.md`
 contains a `What did NOT work` section with at least two numbered entries.
 
 ---
 
-## 2. Current state — a fresh repo, stated exactly
+## 2. Current state: a fresh repo, stated exactly
 
 Verified 2026-07-25 by `git ls-files` at the initial commit.
 
@@ -133,7 +133,7 @@ Verified 2026-07-25 by `git ls-files` at the initial commit.
 | `docs/PROGRESS.md` | The Slice 0–9 checklist, all unticked. Your resume point. |
 | `docs/ports.example.md` | Port convention with this repo's assigned values (§A1). |
 
-### 2.2 What does NOT exist — every one of these is your job
+### 2.2 What does NOT exist: every one of these is your job
 
 - **No `uv.lock`.** No `.venv`. **Nothing has been installed.** No `uv sync` has been run.
 - **No data.** Not one byte has been downloaded. `data/` does not exist. `data/sample/` does not exist.
@@ -142,7 +142,7 @@ Verified 2026-07-25 by `git ls-files` at the initial commit.
 - **No Makefile, no Dockerfile, no docker-compose, no `.env.example`, no `.pre-commit-config.yaml`.**
 - **No CI.** `.github/` does not exist.
 - **No ADRs, no diagrams, no reports, no figures, no `reports/scale.json`.**
-- **No git remote.** Local `main` only, one commit. **Do not create a remote and do not push** — the
+- **No git remote.** Local `main` only, one commit. **Do not create a remote and do not push**: the
   owner keeps these local for now. When that changes he will say so.
 - **No benchmark has been run and no dataset has been touched by any agent.** The dataset facts in
   §3 were measured during spec research on 2026-07-24/25 and are labeled as such; you will re-measure
@@ -153,16 +153,16 @@ Verified 2026-07-25 by `git ls-files` at the initial commit.
 Three things sit outside the bootcamp distribution, and all three are hard for the same reason:
 **they require publishing numbers that might embarrass you.**
 
-1. **A query benchmark that would survive peer review, on a laptop** — the published sweep has
+1. **A query benchmark that would survive peer review, on a laptop**: the published sweep has
    3 backends × 10 queries × 7 repeats × {cold-process, warm}, instrumented for *bytes actually
    read* from DuckDB's profiler
    (not `os.path.getsize`), peak RSS, p50/p95, with a bootstrap 95% CI on every delta. Nobody in the
    reference peer set has ever published a confidence interval.
-2. **A data-quality *fact table*, not a pass/fail log** — 14 rules × service × month written into
+2. **A data-quality *fact table*, not a pass/fail log**: 14 rules × service × month written into
    `gold.fct_data_quality`, so fail rates are queryable and trendable across 53 months. "I cleaned
    the data" is a claim. *"0.0041 % of 2025-03 yellow rows carry a pickup timestamp outside the
    file's declared month, here is the query, here is the trend"* is evidence.
-3. **Schema drift as a first-class contract, verified live** — 19/20/21/25-column sources unified into
+3. **Schema drift as a first-class contract, verified live**: 19/20/21/25-column sources unified into
    a frozen 16-column schema, with a CI-enforced contract test that fails **loudly and by name** when
    an upstream column appears.
 
@@ -170,14 +170,14 @@ Three things sit outside the bootcamp distribution, and all three are hard for t
 
 ## 3. Dataset + access
 
-### 3.1 The dataset — NYC TLC Trip Record Data (yellow + green + FHVHV)
+### 3.1 The dataset: NYC TLC Trip Record Data (yellow + green + FHVHV)
 
 **Ungated. No account, no DUA, no API key, no login.** NYC government open public data served from a
 CloudFront asset host. **This is the only dataset in the repo.** There is no second dataset and no
 synthetic substitute for any published number.
 
 ```
-Trip data — hardcode this pattern. Do NOT scrape nyc.gov (it 403s non-browser UAs):
+Trip data, hardcode this pattern. Do NOT scrape nyc.gov (it 403s non-browser UAs):
   https://d37ci6vzurychx.cloudfront.net/trip-data/{service}_tripdata_{YYYY}-{MM}.parquet
     service ∈ {yellow, green, fhvhv}        MM is ZERO-PADDED
 
@@ -187,11 +187,11 @@ Zone dimension (265 rows, the one legitimately committed dataset):
 Zone geometry (optional, Slice 8 map only):
   https://d37ci6vzurychx.cloudfront.net/misc/taxi_zones.zip           1,022,574 B   [SPEC-MEASURED]
 
-Landing page — for citation only, never for scraping:
+Landing page, for citation only, never for scraping:
   https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page
 ```
 
-**Measured facts** — all `[SPEC-MEASURED 2026-07-24/25]` on this machine, all re-derivable by you:
+**Measured facts**: all `[SPEC-MEASURED 2026-07-24/25]` on this machine, all re-derivable by you:
 
 | Fact | Value |
 |---|---|
@@ -205,7 +205,7 @@ Landing page — for citation only, never for scraping:
 | Peak RSS, 12-file remote GROUP BY | **0.61 GB** (process peak 221 MB; planning input from spec research, not measured in this repository) |
 | **All services, 2025** | **292,903,661 rows** (sum of the three above) |
 
-### 3.2 Schema drift — verified live, and it is the project's raw material
+### 3.2 Schema drift: verified live, and it is the project's raw material
 
 ```
 yellow 2026-05 → 20 cols   [..., congestion_surcharge, Airport_fee, cbd_congestion_fee]
@@ -229,7 +229,7 @@ Three drift axes the conform layer must handle **explicitly and by name**:
    `trip_distance` vs `trip_miles`; `total_amount` vs `base_passenger_fare`; `tip_amount` vs `tips`.
    fhvhv has **no** `passenger_count` and **no** `payment_type`, and uniquely has `driver_pay`.
 
-### 3.3 Access strategy — REMOTE QUERY FIRST, cache on first touch, NEVER bulk download
+### 3.3 Access strategy: REMOTE QUERY FIRST, cache on first touch, NEVER bulk download
 
 `lakehouse/session.py` is the **only** place these PRAGMAs are set (AC-4 / conflict C2):
 
@@ -247,14 +247,14 @@ con.execute("SET preserve_insertion_order=false;")    # large-COPY memory saver
 ```
 
 ```python
-# ingestion/urls.py — an explicit list, NEVER a glob
+# ingestion/urls.py: an explicit list, NEVER a glob
 BASE = "https://d37ci6vzurychx.cloudfront.net/trip-data/"
 
 def build_urls(service: str, months: list[tuple[int, int]]) -> list[str]:
     return [f"{BASE}{service}_tripdata_{y}-{m:02d}.parquet" for y, m in months]
 ```
 
-Cache-on-first-touch — **this IS the bronze landing step**, one file per invocation:
+Cache-on-first-touch: **this IS the bronze landing step**, one file per invocation:
 
 ```sql
 COPY (SELECT *, '<url>' AS _source_file, now() AS _ingested_at, '<etag>' AS _source_etag
@@ -263,7 +263,7 @@ TO 'data/lake/bronze/service=yellow/year=2025/month=06/part-0.parquet'
 (FORMAT parquet, COMPRESSION zstd, COMPRESSION_LEVEL 3, ROW_GROUP_SIZE 1000000);
 ```
 
-Write to `<path>.tmp` then `os.replace()` — atomic, so **no state is ever observed with a torn file.**
+Write to `<path>.tmp` then `os.replace()`, atomic, so **no state is ever observed with a torn file.**
 
 ### 3.4 Licence, provenance, redistribution
 
@@ -272,7 +272,7 @@ New York. Access requires no credentials, but access is not proof of redistribut
 repository relies on NYC Administrative Code § 23-502 and the NYC Open Data Terms of Use as described
 in `DATA_NOTICE.md`.
 
-Policy for this repo — non-negotiable:
+Policy for this repo, non-negotiable:
 
 - The repo commits **only a 1,000-row-per-service derived sample** (3,000 rows, 98,459 bytes) with
   attribution, modifications and source URLs in `DATA_NOTICE.md` and sha256s in
@@ -283,16 +283,16 @@ Policy for this repo — non-negotiable:
 - `docs/adr/0002-data-provenance-and-redistribution.md` states this policy and contrasts it
   explicitly with gated data (why a permissive source does not license carelessness).
 
-### 3.5 THREE HARD GOTCHAS — you will hit all three. Each gets an ADR.
+### 3.5 THREE HARD GOTCHAS: you will hit all three. Each gets an ADR.
 
-**G1 — the CloudFront WAF penalty box.** `[SPEC-RESEARCH OBSERVATION — not measured by a recorded run
+**G1: the CloudFront WAF penalty box.** `[SPEC-RESEARCH OBSERVATION: not measured by a recorded run
 in this repository.]` After roughly **50–60 rapid range/HEAD requests**, *every* request to
 `d37ci6vzurychx.cloudfront.net` returns `HTTP/2 403` with a **919-byte** CloudFront `Request blocked.`
-body — **including files that succeeded seconds earlier.** Recovery takes minutes, and the second
+body, **including files that succeeded seconds earlier.** Recovery takes minutes, and the second
 penalty lasts longer than the first. A 159-file `full` backfill *will* trip it. Mandatory mitigations,
 all of them:
 
-- `SET threads=1` for remote scans (each thread opens its own connection stream — threads are the
+- `SET threads=1` for remote scans (each thread opens its own connection stream; threads are the
   rate-limit dial, not just the CPU dial),
 - the `http_retries` PRAGMAs above,
 - a **≥ 5 s inter-file sleep** in the landing loop (`HTTP_SLEEP_S`),
@@ -301,32 +301,32 @@ all of them:
 - `retry.py` classifies the 919-byte WAF body as `RETRY_LATER`, **not** `FATAL`,
 - **CI must NEVER hit the remote host.** CI runs against `data/sample/`. This is AC-1.
 
-**Plan the `full` backfill as a multi-session job** — 3–4 evening runs of ~40 files each — **not one
+**Plan the `full` backfill as a multi-session job**: 3–4 evening runs of ~40 files each, **not one
 overnight command.**
 
-**G2 — brace/wildcard globs do NOT work over HTTPS.** `yellow_tripdata_2026-0{1,2,3}.parquet` throws
+**G2: brace/wildcard globs do NOT work over HTTPS.** `yellow_tripdata_2026-0{1,2,3}.parquet` throws
 `HTTP 0 Internal Server Error`. CloudFront exposes no LIST operation, so DuckDB cannot glob it. Always
 pass a Python-generated explicit list. `tests/ingestion/test_urls.py` asserts no `{`, `*`, or `?` ever
 reaches a URL.
 
-**G3 — the data is genuinely, verifiably corrupt, and that is the point.** `[SPEC-MEASURED]` Grouping
+**G3: the data is genuinely, verifiably corrupt, and that is the point.** `[SPEC-MEASURED]` Grouping
 the 2025 monthly files by `date_trunc('month', tpep_pickup_datetime)` returns groups dated
 **2007-12, 2008-12, and 2009-01**. Also present: negative `total_amount`, `trip_distance = 0` with a
 nonzero fare, null `passenger_count`, and dropoff-before-pickup. **Do not silently filter these.
 Measure them, publish the rates, and gate on them.**
 
-### 3.6 Scope tiers — `--scope`, defined in `cfg/scope_*.yaml`
+### 3.6 Scope tiers: `--scope`, defined in `cfg/scope_*.yaml`
 
 | Scope | Window | Files | Expected rows | Est. lake size | Use |
 |---|---|---|---|---|---|
 | `ci` | committed `data/sample/` | 3 | 3,000 | 98,459 bytes | GitHub Actions, fully offline |
 | `smoke` | 2025-06 × 3 services | 3 | ~24.5 M | ~1.2 GB | local dev loop |
 | `dev` | 2025-01 → 2025-12 × 3 services | 36 | **292,903,661** `[SPEC-MEASURED]` | ~10 GB | the cross-check row in every table |
-| `full` | 2022-01 → 2026-05 × 3 services | **159** | **~1.0–1.1 B `[TARGET — MUST BE MEASURED]`** | ~40–45 GB *(planning estimate, not measured in this repository)* | the published headline |
+| `full` | 2022-01 → 2026-05 × 3 services | **159** | **~1.0–1.1 B `[TARGET: MUST BE MEASURED]`** | ~40–45 GB *(planning estimate, not measured in this repository)* | the published headline |
 
 **HEADLINE-NUMBER RULE (non-negotiable).** The README says the number `make count` printed and nothing
-else. `make count` writes `reports/scale.json` — per-service, per-month row counts, the total, the
-etag set, the git SHA, and a timestamp — and `06_report.py` renders the README table *from that file*.
+else. `make count` writes `reports/scale.json` (per-service, per-month row counts, the total, the
+etag set, the git SHA, and a timestamp), and `06_report.py` renders the README table *from that file*.
 There is no hand-typed row count anywhere in the repo. Widening the window to 2021 to reach 1e9 is
 permitted; **rounding is not.**
 
@@ -402,11 +402,11 @@ nyc-mobility-lakehouse/
 │   ├── session.py                      #   THE single place DuckDB PRAGMAs are set. Context manager. (C2)
 │   ├── connection.py                   #   LakeConnection ABC → DuckDBLake. Pure I/O, zero business logic.
 │   ├── layout.py                       #   Hive path algebra, pathlib only: {layer}/service=X/year=YYYY/month=MM/
-│   ├── bronze.py                       #   MEDALLION L1 — byte-faithful landing + lineage cols. NO cleaning, ever.
-│   ├── silver.py                       #   MEDALLION L2 — MUST read bronze parquet, never re-fetch remote.
+│   ├── bronze.py                       #   MEDALLION L1: byte-faithful landing + lineage cols. NO cleaning, ever.
+│   ├── silver.py                       #   MEDALLION L2: MUST read bronze parquet, never re-fetch remote.
 │   │                                   #   [a reference repo re-reads its CSV here, making raw a dead end.]
 │   └── conform/                        #   The schema-drift contract. Pure expression builders, zero I/O.
-│       ├── unified.py                  #   UNIFIED_TRIP_SCHEMA — frozen 16-col spine:
+│       ├── unified.py                  #   UNIFIED_TRIP_SCHEMA: frozen 16-col spine:
 │       │                               #   service, trip_id, pickup_ts, dropoff_ts, pu_location_id,
 │       │                               #   do_location_id, trip_miles, trip_seconds, base_fare, tips, tolls,
 │       │                               #   surcharges, cbd_congestion_fee, total_amount,
@@ -422,7 +422,7 @@ nyc-mobility-lakehouse/
 │   ├── severity.py                     #   ERROR (fails the build) vs WARN (recorded, trended). Thresholds in cfg.
 │   ├── engine.py                       #   rule × service × partition → gold.fct_data_quality
 │   │                                   #   (rule_id, service, year, month, rows_checked, rows_failed, fail_rate,
-│   │                                   #    severity, run_id, git_sha, evaluated_at) — a FACT TABLE, not a log.
+│   │                                   #    severity, run_id, git_sha, evaluated_at): a FACT TABLE, not a log.
 │   └── report.py                       #   fct_data_quality → reports/DATA-QUALITY.md + trend figures
 │
 ├── dbt/                                # ══ MARTS ══ dbt-duckdb 1.10.1 on dbt-core 1.11.12 (ADR-0006)
@@ -530,7 +530,7 @@ nyc-mobility-lakehouse/
 │   │                                   #   ingestion ⊥ {dbt,dashboard,orchestration}; deleting orchestration/ is safe;
 │   │                                   #   no pl.read_parquet on a lake path (Polars is the OOM hazard, not DuckDB)
 │   ├── test_config.py                  #   every cfg/*.yaml validates against cfg/schema.py
-│   └── test_smoke.py                   #   ★ full pipeline on data/sample/ in < 90 s — the test CI actually runs
+│   └── test_smoke.py                   #   ★ full pipeline on data/sample/ in < 90 s: the test CI actually runs
 │
 ├── reports/
 │   ├── RESULTS.md                      #   THE deliverable. Tables 1-6 + why + a `What did NOT work` section.
@@ -542,7 +542,7 @@ nyc-mobility-lakehouse/
 │
 ├── docs/
 │   ├── AGENT-BRIEF.md                  #   ← this file (gitignore or delete before any future publish)
-│   ├── PROGRESS.md                     #   the slice checklist — your resume point
+│   ├── PROGRESS.md                     #   the slice checklist: your resume point
 │   ├── ports.example.md                #   §A1 values
 │   ├── architecture.md                 #   the 6 Mermaid diagrams, inline, each with its rationale sentence
 │   ├── benchmark-methodology.md         #  what "cold" means, repeats, CI method, what is NOT controlled
@@ -563,20 +563,20 @@ nyc-mobility-lakehouse/
 
 ---
 
-## 5. Execution plan — vertical slices, in order
+## 5. Execution plan: vertical slices, in order
 
 Every slice is **independently demoable** and ends with a **verification step you actually run**.
 Commit after each. Tag at each slice boundary (`slice-0`, `slice-1`, …). Tick `docs/PROGRESS.md`.
 
 Natural stopping points, each portfolio-complete on its own:
 **after S4 (~40 h)** a working lakehouse with marts, a DQ scorecard, and one real finding;
-**after S6 (~55 h)** the measured benchmark and the honest nulls — *this is where the project becomes
+**after S6 (~55 h)** the measured benchmark and the honest nulls. *This is where the project becomes
 distinctive rather than merely competent, and is the recommended minimum if time runs short*;
 **after S8 (~75 h)** the full deliverable.
 
 ---
 
-### Slice 0 — Skeleton, and `make count` prints a real nine-figure number (4–6 h)
+### Slice 0: Skeleton, and `make count` prints a real nine-figure number (4–6 h)
 
 **Build:** `pyproject.toml` with the §0.4 pin set → `uv lock` → commit `uv.lock`. `.python-version`,
 full `.gitignore`, `.dockerignore`, `.env.example`, `.pre-commit-config.yaml`, `Makefile`,
@@ -595,23 +595,23 @@ uv lock --check                                    # resolution is reproducible
 uv run pytest -q                                   # green (tests/test_config.py, tests/ingestion/test_urls.py)
 make count SCOPE=dev
 python -c "import json; d=json.load(open('reports/scale.json')); print(d['total_rows'])"
-# must equal 292903661 exactly. If it does not, DO NOT adjust the expectation — investigate.
+# must equal 292903661 exactly. If it does not, DO NOT adjust the expectation: investigate.
 # Upstream restatement is a real possibility (risks[9]); if the etag set moved, say so in the commit.
 ```
 This slice establishes the headline-number-comes-from-a-file discipline on day one, and it is already
-screenshot-worthy. **Respect G1 while doing it:** `make count SCOPE=full` HEADs 159 URLs — that is
+screenshot-worthy. **Respect G1 while doing it:** `make count SCOPE=full` HEADs 159 URLs, and that is
 already near the WAF threshold. Space the two demos apart.
 
 ---
 
-### Slice 1 — Bronze landing: manifest-driven, resumable, idempotent (8–10 h)
+### Slice 1: Bronze landing: manifest-driven, resumable, idempotent (8–10 h)
 
 **Build:** `sql/ddl/*`, `meta._ingest_manifest` and the `DISCOVERED→CLAIMED→LANDED→VERIFIED` state
 machine (plus `FAILED`, `SKIPPED_UNCHANGED`); `landing.py` writing `.tmp` + atomic `os.replace` into
 hive paths; `retry.py` classifying the 919-byte CloudFront 403 as `RETRY_LATER`; `HTTP_SLEEP_S` and
 `MAX_FILES_PER_RUN` enforcement; `01_ingest_bronze.py --scope --services --months --dry-run --force`.
 
-**DEMO:** `make ingest SCOPE=smoke`; **Ctrl-C it mid-file**; re-run — it resumes exactly where it
+**DEMO:** `make ingest SCOPE=smoke`; **Ctrl-C it mid-file**; re-run, and it resumes exactly where it
 stopped and leaves **no partial parquet on disk**. Then run it twice more: both consecutive
 no-change runs write **zero** new rows (`VERIFIED → SKIPPED_UNCHANGED` and
 `SKIPPED_UNCHANGED → SKIPPED_UNCHANGED`). A skip requires both a terminal manifest state and a
@@ -629,16 +629,16 @@ make ingest SCOPE=smoke            # second consecutive no-change re-run: writes
 uv run pytest -q tests/ingestion tests/lakehouse/test_idempotency.py
 ```
 The ★ idempotency test lands **here**, not later. This is the single most convincing behaviour in the
-repo for a data-engineering reviewer — one reference repo's bare `INSERT` silently doubles every
+repo for a data-engineering reviewer: one reference repo's bare `INSERT` silently doubles every
 metric on rerun.
 
 ---
 
-### Slice 2 — Silver: the unified schema contract across three drifting services (6–8 h)
+### Slice 2: Silver: the unified schema contract across three drifting services (6–8 h)
 
 **Build:** `conform/unified.py` freezing `UNIFIED_TRIP_SCHEMA` (16 columns, exact order and dtypes);
 `yellow.py` / `green.py` / `fhvhv.py` mapping each source onto it and handling every drift axis in
-§3.2 by name; `02_build_silver.py` reading **bronze parquet only** — never re-fetching remote.
+§3.2 by name; `02_build_silver.py` reading **bronze parquet only**, never re-fetching remote.
 
 **DEMO:** `make silver SCOPE=smoke`, then one query that `UNION ALL`s all three services and returns a
 single coherent result set; plus a 2024-month and a 2025-month conforming to the identical 16 columns.
@@ -653,7 +653,7 @@ grep -rn "read_parquet('https" lakehouse/ || echo "OK: silver never touches the 
 
 ---
 
-### Slice 3 — Data-quality fact table + published scorecard (8–10 h)
+### Slice 3: Data-quality fact table + published scorecard (8–10 h)
 
 **Build:** all **14** rules in `dq/rules.py` as **pure predicates** (no I/O); `dq/severity.py`;
 `dq/engine.py` writing `gold.fct_data_quality` per rule × service × partition; ERROR severities fail
@@ -661,13 +661,13 @@ the build, WARN severities are recorded and trended; `03_data_quality.py`; `dq/r
 `reports/DATA-QUALITY.md`.
 
 The spec names six rules explicitly; the remaining eight are **proposed by this brief** and marked as
-such. Freeze all 14 IDs and thresholds **before** the first `full` run — `risks[8]` is that thresholds
+such. Freeze all 14 IDs and thresholds **before** the first `full` run; `risks[8]` is that thresholds
 get quietly loosened until the data looks clean, and the defence is that any later threshold change
 must be its own commit with a rationale in the message.
 
 | # | `rule_id` | Severity | Services | Predicate sketch | Origin |
 |---|---|---|---|---|---|
-| 1 | `pickup_ts_in_file_month` | ERROR | all | `date_trunc('month', pickup_ts) = make_date(year, month, 1)` | **spec-mandated — the headline finding (2007-12/2008-12/2009-01)** |
+| 1 | `pickup_ts_in_file_month` | ERROR | all | `date_trunc('month', pickup_ts) = make_date(year, month, 1)` | **spec-mandated: the headline finding (2007-12/2008-12/2009-01)** |
 | 2 | `dropoff_after_pickup` | ERROR | all | `dropoff_ts > pickup_ts` | spec-mandated |
 | 3 | `total_amount_non_negative` | WARN | yellow, green | `total_amount >= 0` | spec-mandated |
 | 4 | `distance_positive_when_fare_positive` | WARN | all | `NOT (trip_miles = 0 AND total_amount > 0)` | spec-mandated |
@@ -682,35 +682,35 @@ must be its own commit with a rationale in the message.
 | 13 | `trip_id_unique_within_partition` | ERROR | all | `count(*) = count(DISTINCT trip_id)` | brief-proposed |
 | 14 | `null_by_construction_contract` | ERROR | all | `driver_pay IS NULL` for yellow/green; `passenger_count IS NULL` for fhvhv | brief-proposed |
 
-**DEMO:** the scorecard shows a real, measured, **nonzero** fail rate for `pickup_ts_in_file_month` —
-proving the 2025 files really do contain trips timestamped 2007-12 / 2008-12 / 2009-01 — plus real
+**DEMO:** the scorecard shows a real, measured, **nonzero** fail rate for `pickup_ts_in_file_month`,
+proving the 2025 files really do contain trips timestamped 2007-12 / 2008-12 / 2009-01, plus real
 rates for negative totals, zero-distance-nonzero-fare, and fare reconciliation.
 
 **VERIFY:**
 ```bash
 uv run pytest -q tests/dq                          # 14 predicates vs a hand-labelled 50-row fixture
 make dq SCOPE=dev
-# assert the accounting invariant — nothing is ever silently dropped (AC-8):
+# assert the accounting invariant: nothing is ever silently dropped (AC-8):
 #   count(fct_trip) + count(quarantine_trip) == count(silver)
 # assert fail_rate for pickup_ts_in_file_month > 0 at SCOPE=dev, printed to 4 decimal places
 ```
-**This slice is independently portfolio-worthy even if the project stops here** — the artifact is
+**This slice is independently portfolio-worthy even if the project stops here**: the artifact is
 published evidence about a government dataset that nobody else has measured. Report fail rates to
 **4 decimal places**; several real rates are ~0.001–0.01 % and rounding to `0.00%` destroys the
 finding.
 
 ---
 
-### Slice 4 — dbt marts + the first real business answer (10–12 h)
+### Slice 4: dbt marts + the first real business answer (10–12 h)
 
 **Build:** dbt project on dbt-core 1.11.12 / dbt-duckdb 1.10.1; staging → intermediate → marts;
 `fct_trip` **incremental** with a monthly partition predicate and a deterministic surrogate
 `unique_key`; `dim_zone` from the committed 265-row seed; the five marts; `schema.yml` tests on every
 model; `04_build_marts.py`.
 
-**DEMO:** `make marts SCOPE=dev && dbt test` all green, then answer business question #1 out loud —
+**DEMO:** `make marts SCOPE=dev && dbt test` all green, then answer business question #1 out loud:
 the pre/post 2025-01-05 CBD-congestion-charge table (trip volume, average fare, fee incidence for
-trips entering Manhattan below 60th St) — **immediately followed by the written statement that this is
+trips entering Manhattan below 60th St), **immediately followed by the written statement that this is
 descriptive, not causal, and why.**
 
 **VERIFY:**
@@ -728,9 +728,9 @@ correct and impressive answer. AC-11 greps for it.
 
 ---
 
-### Slice 5 — Benchmark harness: three published backends × ten queries (8–10 h)
+### Slice 5: Benchmark harness: three published backends × ten queries (8–10 h)
 
-**Build:** `bench/harness.py` — 2 warmups + **7** repeats, `cold` (fresh process) and `warm` modes,
+**Build:** `bench/harness.py`: 2 warmups + **7** repeats, `cold` (fresh process) and `warm` modes,
 capturing `wall_ms`, `bytes_read` from `EXPLAIN ANALYZE` / DuckDB profiling output, peak RSS from
 `resource.getrusage(RUSAGE_SELF).ru_maxrss`, and `rows_out`; **append-only** JSONL into
 `reports/benchmarks/raw/`; `bench/stats.py` with p50/p95 + bootstrap 95 % CI; `bench/backends.py`;
@@ -738,11 +738,11 @@ the ten `bench/queries/*.sql`; `05_benchmark.py`; `docs/benchmark-methodology.md
 
 `05_benchmark.py` **detects `/.dockerenv`**, prints a loud warning banner, and tags output
 `environment=container` so containerized trials can never be aggregated into the published summary
-(ADR-0007 — Docker Desktop for Mac routes bind-mount I/O through a virtualization layer whose
+(ADR-0007: Docker Desktop for Mac routes bind-mount I/O through a virtualization layer whose
 throughput is a fraction of host-native; benchmarking there would produce numbers that are both bad
 and unreproducible on Linux).
 
-**DEMO:** README Table 2 populated end-to-end — hive-partitioned local vs flat local vs DuckDB
+**DEMO:** README Table 2 populated end-to-end: hive-partitioned local vs flat local vs DuckDB
 native, with a real bytes-read column. `remote_httpfs` was not run in the published sweep.
 
 **VERIFY:**
@@ -762,15 +762,15 @@ Publishing your own confounders is the cheapest credibility signal in the repo.
 
 ---
 
-### Slice 6 — Six ablations, and the honest verdicts (6–8 h)
+### Slice 6: Six ablations, and the honest verdicts (6–8 h)
 
-**Build:** `bench/ablations.py` — A1 partition pruning on/off · A2 zstd / snappy / uncompressed ·
+**Build:** `bench/ablations.py`: A1 partition pruning on/off · A2 zstd / snappy / uncompressed ·
 A3 row-group 122,880 / 1M / 10M · A4 sorted-vs-unsorted within partition on `PULocationID` ·
 A5 3-column vs full projection · A6 threads 1/2/4/8/10. Every row gets a verdict **derived
 mechanically** from whether the bootstrap 95 % CI of the delta excludes zero. **You do not get to
 choose the word.**
 
-Run ablations at `SCOPE=dev` **only, never `full`** — A2 and A3 create additional *copies* of the
+Run ablations at `SCOPE=dev` **only, never `full`**: A2 and A3 create additional *copies* of the
 benchmark subset, and disk is the binding constraint (`risks[4]`). The harness owns cleanup in a
 `finally` block.
 
@@ -781,7 +781,7 @@ with a sentence explaining the mechanism.
 correctly (spec `risks[1]`):**
 1. **sort-within-partition on `PULocationID`** may add ~0 % because min/max statistics on a 265-value
    integer column already prune effectively;
-2. **zstd vs snappy** may be a wash on wall time despite a real size difference — the workload is
+2. **zstd vs snappy** may be a wash on wall time despite a real size difference, because the workload is
    I/O-bound on fast NVMe, not decode-bound;
 3. **DuckDB native table vs hive Parquet** may show no meaningful gap, and *"the columnar file IS the
    database"* is the more interesting result;
@@ -805,13 +805,13 @@ description of the re-verification you performed. That paragraph is worth more t
 
 ---
 
-### Slice 7 — Dagster: partitioned incremental orchestration and real backfills (8–10 h)
+### Slice 7: Dagster: partitioned incremental orchestration and real backfills (8–10 h)
 
 **Build:** `MultiPartitionsDefinition` (Monthly × service); `@asset` wrappers calling the **same**
 `ingestion` / `lakehouse` functions the CLI calls; `@dbt_assets` auto-derived from the dbt manifest via
 `dagster-dbt` 0.29.15; `@asset_check` per DQ rule so failures surface in the UI; a monthly sensor that
 HEADs for new months and materializes only new-or-changed etags. **Dagster webserver on port 3261**
-(§A1 — `dagster dev` defaults to **3000**, which is forbidden; you must pass `-p 3261`).
+(§A1: `dagster dev` defaults to **3000**, which is forbidden; you must pass `-p 3261`).
 
 **DEMO:** in the Dagster UI, backfill a single `(fhvhv, 2025-03)` partition and watch
 bronze → silver → DQ checks → only the affected dbt models rebuild, with unrelated partitions
@@ -824,13 +824,13 @@ uv run dagster dev -p 3261 -m orchestration.definitions    # NOT the default 300
 mv orchestration /tmp/orch-parked && make all SCOPE=smoke && mv /tmp/orch-parked orchestration
 ```
 **Documented fallback (`risks[6]`):** if the dagster/dagster-dbt/dbt-core trio ever fails to resolve,
-**drop Dagster entirely** — the CLI + Makefile + manifest already provide real incrementality. The
+**drop Dagster entirely**: the CLI + Makefile + manifest already provide real incrementality. The
 orchestrator is deliberately a thin wrapper precisely so this costs one slice, not the project.
 **Never unpin `dbt-core` to make Dagster fit.**
 
 ---
 
-### Slice 8 — Read path, reports, diagrams, and the `full` run (8–10 h)
+### Slice 8: Read path, reports, diagrams, and the `full` run (8–10 h)
 
 **Build:** Streamlit dashboard on **port 3260**, three tabs = the three business questions, reading
 gold marts through a **read-only** connection and importing nothing from the write path. All six
@@ -840,7 +840,7 @@ Mermaid diagrams authored in `docs/diagrams/*.mmd` **and exported to `.svg`** (b
 `scripts/capture_screenshots.py` (A2) and `scripts/verify_fresh_clone.sh` (A4).
 
 **THEN execute the `full` scope end-to-end (2022-01 → 2026-05, 159 files) and publish the measured
-numbers, whatever they are.** Budget 6–10 h of wall-clock across **3–4 sessions of ~40 files each** —
+numbers, whatever they are.** Budget 6–10 h of wall-clock across **3–4 sessions of ~40 files each**.
 `MAX_FILES_PER_RUN=40`, `HTTP_SLEEP_S=5`. Check free disk first; the Makefile refuses `full` under
 60 GB free.
 
@@ -851,19 +851,19 @@ machine in under 10 minutes with zero manual steps, and the README's headline ro
 **VERIFY:**
 ```bash
 make lake-size                                     # compare with the ~45 GB planning estimate, not a repository measurement
-./scripts/verify_fresh_clone.sh                    # A4 — must PASS, and you fix failures, not report them
-uv run python scripts/check_numbers.py             # C3 — README digits ⊆ scale.json
+./scripts/verify_fresh_clone.sh                    # A4: must PASS, and you fix failures, not report them
+uv run python scripts/check_numbers.py             # C3: README digits ⊆ scale.json
 rm -rf reports/figures && make figures && git status --short   # AC-14: no unexpected files, all restored
 grep -nE '\b(1 billion|1B|~1B)\b' README.md        # must be EMPTY unless scale.json total > 1e9
 ```
 
 ---
 
-### Slice 9 — OPTIONAL, HARD-GATED: natural-language → SQL over the marts (6–8 h)
+### Slice 9: OPTIONAL, HARD-GATED: natural-language → SQL over the marts (6–8 h)
 
 **Do NOT start this until Slices 0–8 are complete and measured.** This is the only place in the repo
 where an LLM appears. If skipped, `docs/adr/0008-no-llm-component-and-why.md` stands as the answer,
-and that restraint reads as seniority — the primary target role is AI/ML Engineer, which creates
+and that restraint reads as seniority; the primary target role is AI/ML Engineer, which creates
 pressure to bolt a model onto a data-engineering repo, and a half-finished model would dilute the
 Data-Engineer signal that is this project's entire purpose (`risks[10]`).
 
@@ -872,14 +872,14 @@ NL → DuckDB SQL from a supplied schema card; **execution-accuracy** scoring (r
 string match); and a deterministic keyword-template baseline as the floor.
 
 **Mandatory reporting (Table 7):** per-model execution accuracy, p50 **and** p95 end-to-end latency in
-ms (including SQL execution, not just the API call), USD per 100 questions, and total USD spent —
+ms (including SQL execution, not just the API call), USD per 100 questions, and total USD spent.
 **token counts from the API response usage fields, not estimated.** If accuracy does not beat the
 template baseline by a margin exceeding the eval set's binomial noise, **that is the published
 result.** With n=30, the noise floor is wide; say so.
 
 ---
 
-## 6. Exact commands — scaffolding and data fetch
+## 6. Exact commands: scaffolding and data fetch
 
 **Guarded and idempotent. Read the guards; they exist because of measured failures.**
 
@@ -887,7 +887,7 @@ result.** With n=30, the noise floor is wide; say so.
 
 ```bash
 #!/usr/bin/env bash
-# scripts/scaffold.sh — safe to re-run; creates only what is missing.
+# scripts/scaffold.sh: safe to re-run; creates only what is missing.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
@@ -912,8 +912,8 @@ done
 
 # ── DEPENDENCIES: lock, do not install blindly. Pins verified 2026-07-25 (§0.4) ─
 # uv add reads pyproject.toml, which already carries the exact pins. NEVER `uv add dbt-core`
-# without a version — latest is 1.12.0 and dagster-dbt 0.29.15 requires dbt-core<1.12.
-uv lock                     # writes uv.lock  — COMMIT IT
+# without a version: latest is 1.12.0 and dagster-dbt 0.29.15 requires dbt-core<1.12.
+uv lock                     # writes uv.lock  (COMMIT IT)
 uv lock --check             # must exit 0
 uv sync --frozen            # creates .venv from the lock, nothing else
 uv run pre-commit install
@@ -921,7 +921,7 @@ uv run pre-commit install
 echo "OK: scaffold complete. Next: cfg/schema.py + cfg/scope_*.yaml, then 'make count SCOPE=dev'."
 ```
 
-### 6.2 Zone dimension + the committed sample — 2 requests, run ONCE
+### 6.2 Zone dimension + the committed sample: 2 requests, run ONCE
 
 ```bash
 # Zones: 12,331 B [SPEC-MEASURED]. Checksum-asserted by ingestion/zones.py.
@@ -935,7 +935,7 @@ uv run python scripts/make_sample.py --rows 1000 --month 2025-06 \
     --keep-dirty-rows 5      # deliberately preserve ≥5 dirty rows per service so DQ tests bite
 ```
 
-### 6.3 Before any backfill — always
+### 6.3 Before any backfill: always
 
 ```bash
 # HEADs the whole scope: availability, content-length, etag drift vs the manifest.
@@ -946,7 +946,7 @@ df -h .                  # `full` needs ≥ 60 GB free; the Makefile enforces th
 make lake-size           # current per-layer footprint
 ```
 
-### 6.4 The backfill — multi-session, rate-shaped, resumable
+### 6.4 The backfill: multi-session, rate-shaped, resumable
 
 ```bash
 # Session 1 of ~4. Each run lands at most 40 files with a ≥5 s gap, then stops cleanly.
@@ -956,7 +956,7 @@ make ingest SCOPE=full MAX_FILES_PER_RUN=40 HTTP_SLEEP_S=5 REMOTE_THREADS=1
 duckdb data/lake/nyc.duckdb -c \
   "SELECT state, count(*) AS files, sum(rows_landed) AS rows FROM meta._ingest_manifest GROUP BY 1 ORDER BY 1;"
 
-# If you see a wall of 403s: STOP. You are in the WAF penalty box. Wait — the second penalty lasts
+# If you see a wall of 403s: STOP. You are in the WAF penalty box. Wait: the second penalty lasts
 # longer than the first. Do not retry in a tight loop; retry.py already backs off. Resume later;
 # the manifest means you lose one file, not the run.
 
@@ -964,14 +964,14 @@ duckdb data/lake/nyc.duckdb -c \
 make silver SCOPE=full
 make dq SCOPE=full            # ERROR-severity breaches fail here, by design
 make marts SCOPE=full
-make count SCOPE=full         # rewrites reports/scale.json — the ONLY source of the headline
+make count SCOPE=full         # rewrites reports/scale.json, the ONLY source of the headline
 make report                   # 06_report.py renders every table from reports/*.json
 ```
 
 ### 6.5 Never do this
 
 ```bash
-# ❌ HTTPS brace globs throw "HTTP 0 Internal Server Error" (G2) — CloudFront has no LIST
+# ❌ HTTPS brace globs throw "HTTP 0 Internal Server Error" (G2): CloudFront has no LIST
 duckdb -c "SELECT count(*) FROM read_parquet('https://.../yellow_tripdata_2026-0{1,2,3}.parquet')"
 
 # ❌ Bulk download. There is no reason to; footer reads answered 147M rows in 11 s.
@@ -995,16 +995,16 @@ file in `git ls-files` or a number in `reports/*.json`, it does not ship.**
 
 | # | Section | Required content | Backed by |
 |---|---|---|---|
-| 1 | `# NYC Mobility Lakehouse — a medallion lakehouse on one laptop, with measured storage tradeoffs` | H1 names the DOMAIN + ARTIFACT. Never `# README`. | — |
+| 1 | `# NYC Mobility Lakehouse: a medallion lakehouse on one laptop, with measured storage tradeoffs` | H1 names the DOMAIN + ARTIFACT. Never `# README`. | n/a |
 | 2 | Badges | CI (after a green run) · coverage (real measured %) · Python 3.12 · License MIT. **No badge before the thing it claims is true.** | `.github/workflows/ci.yml`, `--cov-fail-under`, `pyproject.toml`, `LICENSE` |
 | 3 | Two-sentence hook + **a number above the fold** | The measured total row count from `reports/scale.json`, rendered by `06_report.py`. Never typed. | `reports/scale.json` |
 | 4 | **The three business questions, bolded, before any technology** | (1) Where and when is demand, by zone and hour? (2) What changed when the CBD congestion charge took effect 2025-01-05? (3) What share of an fhvhv passenger fare reaches the driver? | `dbt/models/marts/` |
-| 5 | Spec strip | **Focus** — lakehouse engineering + storage-layout measurement · **Data** — NYC TLC yellow+green+fhvhv, N rows, 2022-01→2026-05 ([source](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page)) · **Stack** — Python 3.12 · DuckDB 1.5.5 · dbt-duckdb 1.10.1 · Dagster 1.13.15 · Streamlit · Docker · **Output** — a medallion lake + 5 marts + a 14-rule DQ fact table + a 3-backend published benchmark with CIs | — |
+| 5 | Spec strip | **Focus**: lakehouse engineering + storage-layout measurement · **Data**: NYC TLC yellow+green+fhvhv, N rows, 2022-01→2026-05 ([source](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page)) · **Stack**: Python 3.12 · DuckDB 1.5.5 · dbt-duckdb 1.10.1 · Dagster 1.13.15 · Streamlit · Docker · **Output**: a medallion lake + 5 marts + a 14-rule DQ fact table + a 3-backend published benchmark with CIs | n/a |
 | 6 | `📄 **[Read the full results & analysis →](reports/RESULTS.md)**` | one line | `reports/RESULTS.md` |
-| 7 | `## Key Findings` | 4 bullets, each with a hard number. **One of them MUST be something that did not work** — a NULL ablation with its CI. | `reports/benchmarks/summary.json` |
+| 7 | `## Key Findings` | 4 bullets, each with a hard number. **One of them MUST be something that did not work**: a NULL ablation with its CI. | `reports/benchmarks/summary.json` |
 | 8 | `## Results` | **Tables 1–6 exactly as specified in §7.3.** Each with its `<sub>` footer naming commit SHA, scope, and the reproducing `make` target. | `06_report.py` |
 | 9 | Hero architecture diagram | D1 inline Mermaid + the exported `docs/diagrams/system-architecture.svg`. | §7.4 |
-| 10 | `## Who this is for` | 2 personas: a data-platform engineer evaluating lakehouse tradeoffs; a NYC mobility analyst who needs the marts. | — |
+| 10 | `## Who this is for` | 2 personas: a data-platform engineer evaluating lakehouse tradeoffs; a NYC mobility analyst who needs the marts. | n/a |
 | 11 | `## Architecture` | D1 + D3 + 3 sentences on the write⊥read boundary + links to `docs/adr/`. | `docs/architecture.md` |
 | 12 | `## Data` | Source, licence, the 3 drift axes, why only 3,000 rows are committed, link to `data/README.md`. | §3 |
 | 13 | `## Quickstart` | The **exact** commands verified by `scripts/verify_fresh_clone.sh`. Real values. Ports 3260 / 3261 / 9260 / 9261. **State that nothing here needs `brew install libomp` and there is no GPU path.** | `Makefile`, `docker-compose.yml` |
@@ -1014,43 +1014,43 @@ file in `git ls-files` or a number in `reports/*.json`, it does not ship.**
 | 17 | `## Configuration` | `cfg/*` table: file → what it controls. One collapsed `<details>` example. | `cfg/` |
 | 18 | `## Reproducibility` | `uv.lock`; PRAGMAs set in exactly one place; `run_meta` with git SHA; JSONL metrics; **generated-not-typed tables**; the docs-drift CI gate. | `docs-drift.yml` |
 | 19 | `## Testing` | Test count, coverage %, the commands, and what CI runs. **State that CI never touches the CloudFront host.** | `ci.yml` |
-| 20 | `## Limitations` | Ship all six from §7.5. | — |
+| 20 | `## Limitations` | Ship all six from §7.5. | n/a |
 | 21 | `## License` | MIT + the code-vs-data distinction. | `LICENSE` |
-| 22 | `## Author` | Armando Gonzalez + LinkedIn. | — |
+| 22 | `## Author` | Armando Gonzalez + LinkedIn. | n/a |
 
 **Never ships:** a `Live:` line (there is no hosted instance), a Deployment section, any domain name,
 any aspirational metric, any badge for a check that is not green, and the string `1 billion` unless
 `reports/scale.json` says the total exceeds 1,000,000,000.
 
-### 7.2 Key-findings bullets — claim → backing artifact
+### 7.2 Key-findings bullets: claim → backing artifact
 
 | Bullet shape | Backed by |
 |---|---|
 | `{N} real NYC trip records ingested and queried on one laptop, peak RSS {X} GB against a 24 GB ceiling` | `reports/scale.json`, per-stage RSS in `reports/` |
 | `Hive partitioning + projection pushdown cut bytes read from {A} MB to {B} MB on Q3 ({C}× faster warm p50, 95% CI [{lo}, {hi}])` | `reports/benchmarks/summary.json` |
-| `{R}% of 2025 yellow rows carry a pickup timestamp outside the file's declared month — the city's 2025 files contain trips dated 2007-12, 2008-12 and 2009-01` | `gold.fct_data_quality` |
-| **`Sorting within partition on PULocationID changed nothing measurable: {Δ}% ± {CI}%, verdict NULL — min/max statistics on a 265-value integer column already prune effectively`** *(or whichever ablation actually returned NULL)* | `reports/benchmarks/summary.json` |
+| `{R}% of 2025 yellow rows carry a pickup timestamp outside the file's declared month; the city's 2025 files contain trips dated 2007-12, 2008-12 and 2009-01` | `gold.fct_data_quality` |
+| **`Sorting within partition on PULocationID changed nothing measurable: {Δ}% ± {CI}%, verdict NULL; min/max statistics on a 265-value integer column already prune effectively`** *(or whichever ablation actually returned NULL)* | `reports/benchmarks/summary.json` |
 
-### 7.3 Results tables — EXACT columns. Do not add, rename, or reorder.
+### 7.3 Results tables: EXACT columns. Do not add, rename, or reorder.
 
 All six are rendered by `06_report.py` from `reports/scale.json`,
 `reports/benchmarks/summary.json`, and `gold.fct_data_quality`. **No number in any table is ever
 hand-typed.** `docs-drift.yml` re-renders them in CI and fails on any diff. Every table carries a
 `<sub>` footer naming the producing commit SHA, the scope, and the exact `make` target.
 
-**Table 1 — Lakehouse scale & build** (the headline; above the fold)
+**Table 1: Lakehouse scale & build** (the headline; above the fold)
 
 | Layer | Files | Rows | On-disk (GB) | vs source (%) | Build wall-clock | Peak RSS (GB) | Throughput (rows/s) |
 |---|---|---|---|---|---|---|---|
 
-One row per layer — `remote source`, `bronze`, `silver`, `gold` — plus a **TOTAL** row. `Rows` for
+One row per layer (`remote source`, `bronze`, `silver`, `gold`) plus a **TOTAL** row. `Rows` for
 `remote source` comes from `scale.json` and **is** the README headline. `Peak RSS` must be populated
 on **every** row: the 24 GB ceiling is a stated constraint, so proving it was never approached is
 itself a result. Footer shape: `SCOPE=full (2022-01→2026-05, 159 files, 3 services). Reproduce:
 make count && make ingest && make silver && make marts. Commit abc1234. MacBook Pro Apple Silicon,
-32 GB, host-native (not Docker — see ADR-0007).`
+32 GB, host-native, not Docker.`
 
-**Table 2 — Query latency by storage backend** (the core measurement)
+**Table 2: Query latency by storage backend** (the core measurement)
 
 | # | Query | Rows out | Backend | Cold p50 (ms) | Cold p95 (ms) | Warm p50 (ms) | Warm p95 (ms) | Bytes read (MB) | Peak RSS (GB) | Speedup vs remote (×) |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -1058,14 +1058,14 @@ make count && make ingest && make silver && make marts. Commit abc1234. MacBook 
 10 queries × 3 backends × 2 modes = **60 rows**, grouped by query. Published backends:
 `local_parquet_hive`, `local_parquet_flat`, `duckdb_native`; `remote_httpfs` was not run in the
 published sweep. **`Bytes read` is mandatory and comes
-from DuckDB's profiling output, not from file sizes** — it is the column that proves partition pruning
+from DuckDB's profiling output, not from file sizes**: it is the column that proves partition pruning
 and projection pushdown actually fired, and it is what separates this from a stopwatch. p50/p95 over
 7 repeats after 2 warmups. `Speedup vs remote` = `remote warm p50 / this warm p50`; **bold it only
 where the 95 % CI of the ratio excludes 1.0.** Footer, verbatim: `"Cold" = fresh Python process; the
 macOS page cache is NOT purged (that requires sudo purge, which is off by default for
 reproducibility). Warm = same process, post-warmup. See docs/benchmark-methodology.md.`
 
-**Table 3 — Ablations, with mechanical verdicts**
+**Table 3: Ablations, with mechanical verdicts**
 
 | Ablation | Variant | Median wall (ms) | Δ vs control (ms) | Δ (%) | 95% CI of Δ | Bytes read (MB) | On-disk (GB) | **Verdict** |
 |---|---|---|---|---|---|---|---|---|
@@ -1075,19 +1075,19 @@ mechanically:** `NULL` **iff** the bootstrap 95 % CI of Δ contains 0; `REGRESSI
 entirely worse. **A `NULL` verdict is a passing outcome. A table with zero NULL rows across six
 ablations is a red flag and the README must say so.**
 
-**Table 4 — Data-quality scorecard**
+**Table 4: Data-quality scorecard**
 
 | Rule ID | Description | Severity | Services | Rows checked | Rows failed | Fail rate | Worst partition | Trend (53 mo) |
 |---|---|---|---|---|---|---|---|---|
 
-14 rows, sorted by fail rate descending. **`Fail rate` to 4 decimal places** — several real rates are
+14 rows, sorted by fail rate descending. **`Fail rate` to 4 decimal places**: several real rates are
 ~0.001–0.01 % and rounding to `0.00%` destroys the finding. `Worst partition` names a concrete
 `service/year-month`. `Trend` is a sparkline regenerated by `make figures`. Below the table, an
 explicit quarantine-accounting line: `N rows (X.XXXX%) failed an ERROR-severity rule and were routed
 to gold.quarantine_trip rather than deleted. fct_trip row count + quarantine row count == silver row
 count (asserted in tests).`
 
-**Table 5 — Incrementality & idempotency**
+**Table 5: Incrementality & idempotency**
 
 | Operation | Partitions touched | Files read | Rows written | Wall-clock | Peak RSS | Row count after | Idempotent? |
 |---|---|---|---|---|---|---|---|
@@ -1098,7 +1098,7 @@ Six rows: `full build (159 partitions)` · `+1 new month (3 partitions)` · `re-
 rows MUST show `Rows written = 0` and the same unchanged `Row count after`.** Together they prove
 the skip from both `VERIFIED` and `SKIPPED_UNCHANGED`; one re-run proves only the former.
 
-**Table 6 — Analytical findings**
+**Table 6: Analytical findings**
 
 | Question | Metric | Pre-period | Post-period | Δ | Δ (%) | Caveat |
 |---|---|---|---|---|---|---|
@@ -1108,7 +1108,7 @@ filled on every row.** For the congestion block it reads, in substance: *descrip
 difference; no control group, no seasonality adjustment; this is NOT a causal estimate.* **A causal
 claim in this table is a spec violation** (AC-11).
 
-**Table 7 — LLM eval (Slice 9 ONLY — omit the table entirely if the slice is skipped)**
+**Table 7: LLM eval (Slice 9 ONLY; omit the table entirely if the slice is skipped)**
 
 | Model | Questions | Exec accuracy | vs template baseline | p50 latency (ms) | p95 latency (ms) | Input tok / q | Output tok / q | USD / 100 q | Total USD |
 |---|---|---|---|---|---|---|---|---|---|
@@ -1116,18 +1116,18 @@ claim in this table is a spec violation** (AC-11).
 Latency is end-to-end per question **including SQL execution**. Token counts from API response usage
 fields; cost = tokens × published per-token price, with the price and its retrieval date in the
 footer. `Total USD` is printed so a reviewer sees the whole experiment cost under $5. **There is no
-LLM anywhere else in the repo** — the README states that explicitly so a reader does not go looking
+LLM anywhere else in the repo**: the README states that explicitly so a reader does not go looking
 for a missing cost section.
 
-### 7.4 Required diagrams — starter syntax (adjust only to match the code)
+### 7.4 Required diagrams: starter syntax (adjust only to match the code)
 
 Six diagrams. Each authored as `docs/diagrams/*.mmd`, **exported to `.svg`** (both committed, per the
 style guide), inline in the README and in `docs/architecture.md`, and each followed by **one sentence
 naming the design decision it encodes.** A diagram with no rationale is decoration.
-**Annotate the medallion boxes with MEASURED row counts and GB at `SCOPE=full`** — a diagram that
+**Annotate the medallion boxes with MEASURED row counts and GB at `SCOPE=full`**: a diagram that
 carries data is worth three that do not.
 
-**D1 — `system-architecture.mmd`** (the README hero):
+**D1: `system-architecture.mmd`** (the README hero):
 
 ````markdown
 ```mermaid
@@ -1166,10 +1166,10 @@ flowchart TD
 ```
 ````
 *Sentence beneath:* the manifest is drawn as a **separate control plane with dashed edges** because
-incrementality is *state*, not a flag — and the boundary node is asserted by
+incrementality is *state*, not a flag, and the boundary node is asserted by
 `tests/test_architecture.py`, not by convention.
 
-**D2 — `ingest-state-machine.mmd`** (the incrementality proof):
+**D2: `ingest-state-machine.mmd`** (the incrementality proof):
 
 ````markdown
 ```mermaid
@@ -1205,11 +1205,11 @@ stateDiagram-v2
     end note
 ```
 ````
-*Sentence beneath:* this is the visual answer to *"is your pipeline actually idempotent?"* — the
+*Sentence beneath:* this is the visual answer to *"is your pipeline actually idempotent?"*: the
 two edges into `SKIPPED_UNCHANGED` are the two consecutive zero-write Table 5 rows, and the missing
 parquet edges preserve the safety property that a manifest row never substitutes for data.
 
-**D3 — `medallion-lineage.mmd`** (the schema-drift contract):
+**D3: `medallion-lineage.mmd`** (the schema-drift contract):
 
 ````markdown
 ```mermaid
@@ -1220,7 +1220,7 @@ flowchart TB
         g["green · 21 cols<br/>lpep_pickup_datetime<br/>ehail_fee + trip_type<br/>(DROPPED, see comment)"]
         f["fhvhv · 25 cols<br/>pickup_datetime<br/>airport_fee<br/>(lowercase!) ·<br/>trip_miles<br/>base_passenger_fare ·<br/>driver_pay"]
     end
-    conform["conform/ —<br/>pure expression<br/>builders,<br/>zero I/O"]
+    conform["conform/:<br/>pure expression<br/>builders,<br/>zero I/O"]
     u["UNIFIED_TRIP_SCHEMA:<br/>frozen, 16 cols<br/>service · trip_id ·<br/>pickup_ts · dropoff_ts<br/>pu_location_id ·<br/>do_location_id ·<br/>trip_miles · trip_seconds<br/>base_fare · tips · tolls<br/>surcharges ·<br/>cbd_congestion_fee<br/>total_amount · driver_pay*<br/>passenger_count*"]
     y --> conform
     g --> conform
@@ -1236,15 +1236,15 @@ flowchart TB
 ```
 ````
 *Sentence beneath:* a reviewer should see **in one image** exactly what problem the conform layer
-solves — which columns are renamed, which are dropped and why, and which are null by construction.
+solves: which columns are renamed, which are dropped and why, and which are null by construction.
 
-**D4 — `dq-gate-flow.mmd`** (where failures go):
+**D4: `dq-gate-flow.mmd`** (where failures go):
 
 ````markdown
 ```mermaid
 %%{init: {'htmlLabels': false, 'fontFamily': 'arial, helvetica, sans-serif', 'flowchart': {'htmlLabels': false, 'padding': 16, 'nodeSpacing': 60, 'rankSpacing': 70, 'useMaxWidth': true}}}%%
 flowchart TB
-    s[("silver partition")] --> fan["14-rule evaluation<br/>dq/rules.py —<br/>pure predicates"]
+    s[("silver partition")] --> fan["14-rule evaluation<br/>dq/rules.py:<br/>pure predicates"]
     fan --> sev{"severity?"}
     sev -->|WARN| rec[("gold.fct_data_quality<br/>rule × service ×<br/>partition<br/>fail_rate · run_id ·<br/>git_sha")]
     rec --> cont["build continues"]
@@ -1260,9 +1260,9 @@ flowchart TB
 ```
 ````
 *Sentence beneath:* the invariant node is what stops a builder from quietly deleting inconvenient
-rows — DQ results are a **queryable fact table**, not log output.
+rows: DQ results are a **queryable fact table**, not log output.
 
-**D5 — `partition-pruning.mmd`** (why the benchmark numbers are what they are):
+**D5: `partition-pruning.mmd`** (why the benchmark numbers are what they are):
 
 ````markdown
 ```mermaid
@@ -1284,10 +1284,10 @@ flowchart TD
     classDef kept stroke-width:3px
 ```
 ````
-*Sentence beneath:* this diagram is what makes the `Bytes read` column in Table 2 legible — it shows
+*Sentence beneath:* this diagram is what makes the `Bytes read` column in Table 2 legible: it shows
 **why** a lakehouse is faster rather than asserting that it is.
 
-**D6 — `benchmark-protocol.mmd`** (the honesty diagram):
+**D6: `benchmark-protocol.mmd`** (the honesty diagram):
 
 ````markdown
 ```mermaid
@@ -1328,7 +1328,7 @@ sequenceDiagram
 *Sentence beneath:* publishing your own confounders inside the diagram is the cheapest credibility
 signal in the repo.
 
-### 7.5 Limitations section — ship all six
+### 7.5 Limitations section: ship all six
 
 1. **Single city, single dataset.** Every conclusion is about NYC TLC Parquet on one laptop's NVMe;
    the storage-layout verdicts may not transfer to network storage, HDDs, or a different engine.
@@ -1350,19 +1350,19 @@ signal in the repo.
 
 ### 8.1 What must exist
 
-Tests mirror source 1:1. Coverage gate: **≥ 70 % on the pure-logic core** — `ingestion/`,
-`lakehouse/conform/`, `dq/rules.py`, `bench/stats.py` — enforced by `--cov-fail-under` in CI, not
+Tests mirror source 1:1. Coverage gate: **≥ 70 % on the pure-logic core**: `ingestion/`,
+`lakehouse/conform/`, `dq/rules.py`, `bench/stats.py`, enforced by `--cov-fail-under` in CI, not
 aspirational. The five ★ tests carry the repo:
 
 | Test | Asserts |
 |---|---|
-| `tests/lakehouse/test_conform.py` | each service conforms to `UNIFIED_TRIP_SCHEMA` **exactly** — names, order, dtypes |
+| `tests/lakehouse/test_conform.py` | each service conforms to `UNIFIED_TRIP_SCHEMA` **exactly**: names, order, dtypes |
 | `tests/lakehouse/test_schema_drift.py` | a 2024-shaped fixture (no `cbd_congestion_fee`) and a 2025-shaped one both conform; injecting an unexpected column raises a **named** error |
 | `tests/lakehouse/test_idempotency.py` | land once, then run twice ⇒ both re-runs have identical row counts/checksums and `rows_written == 0`; a missing parquet under either terminal state re-lands |
 | `tests/dbt/test_marts.py` | mart output **==** an independent Polars computation over `data/sample/` |
 | `tests/test_architecture.py` | `ast` import graph: `dashboard ⊥ {ingestion, lakehouse, dq}`; `ingestion ⊥ {dbt, dashboard, orchestration}`; the `00`–`06` pipeline runs with `orchestration/` deleted; no `pl.read_parquet` on a lake path |
 
-**Offline guarantee — an autouse fixture, not a promise.** `tests/conftest.py`:
+**Offline guarantee: an autouse fixture, not a promise.** `tests/conftest.py`:
 
 ```python
 import socket, pytest
@@ -1374,7 +1374,7 @@ def _no_network(monkeypatch):
     def guarded(self, address, *a, **kw):
         host = address[0] if isinstance(address, tuple) else str(address)
         if host not in {"127.0.0.1", "::1", "localhost"}:
-            raise RuntimeError(f"blocked network call to {host!r} — tests must run offline")
+            raise RuntimeError(f"blocked network call to {host!r}; tests must run offline")
         return real(self, address, *a, **kw)
     monkeypatch.setattr(socket.socket, "connect", guarded)
 ```
@@ -1500,7 +1500,7 @@ jobs:
         run: ./scripts/verify_fresh_clone.sh
 ```
 
-### 8.3 `.github/workflows/docs-drift.yml` — the anti-fabrication gate
+### 8.3 `.github/workflows/docs-drift.yml`: the anti-fabrication gate
 
 This is the mechanism that makes §0.1 structural rather than aspirational.
 
@@ -1524,7 +1524,7 @@ jobs:
       - name: Re-render Tables 1-6 from the committed report artifacts
         run: uv run python 06_report.py --render-only
 
-      - name: Fail on any diff — a hand-edited number is a build failure
+      - name: Fail on any diff, because a hand-edited number is a build failure
         run: |
           if ! git diff --quiet -- README.md reports/RESULTS.md reports/DATA-QUALITY.md; then
             echo "::error::README/RESULTS drifted from reports/*.json. Regenerate with 'make report'."
@@ -1549,7 +1549,7 @@ jobs:
 
 ---
 
-## 9. Acceptance criteria — objective and checkable
+## 9. Acceptance criteria: objective and checkable
 
 Taken from the spec, with C1–C3 resolved per §0.3. Every one is a command, not an opinion.
 
@@ -1577,7 +1577,7 @@ Taken from the spec, with C1–C3 resolved per §0.3. Every one is a command, no
 
 1. **Do not run a benchmark, a backfill, or any heavy compute without checking the machine is free.**
    A previous agent spawned three concurrent benchmark processes and drove the owner's laptop to
-   loadavg 32 while he was working. One job at a time. `make bench` is single-process by design —
+   loadavg 32 while he was working. One job at a time. `make bench` is single-process by design.
    keep it that way.
 2. **Do not bulk-download the dataset.** The 147,201,830-row / 11.0 s figure was a planning input
    from spec research, not measured in this repository. Bulk download is slower to the first answer,
@@ -1592,15 +1592,15 @@ Taken from the spec, with C1–C3 resolved per §0.3. Every one is a command, no
 8. **Do not round the headline up.** 968 M is not "1 B". AC-4 greps for it.
 9. **Do not make a causal claim** about the congestion charge. Descriptive pre/post + a caveat on
    every row. AC-12.
-10. **Do not hand-type a number into the README** — not even a "temporary" one while a table is being
+10. **Do not hand-type a number into the README**: not even a "temporary" one while a table is being
     built. `06_report.py` is the only writer. `docs-drift.yml` will fail the build.
 11. **Do not hide a NULL ablation.** It is the most valuable row in Table 3.
 12. **Do not add an ML model, a forecaster, or an agent.** Slice 9 is the only sanctioned LLM surface
     and it is hard-gated behind Slices 0–8. ADR-0008 states the non-goal (`risks[10]`).
 13. **Do not add Redis, Postgres, Kafka, Airflow, Spark, or a cloud SDK.** DuckDB is the engine; the
     lake on disk is the contract. Postgres port 5426 is *reserved for this repo and deliberately
-    unused* — do not invent a use for it.
-14. **Do not bind a framework default** — `5432`, `6379`, `3000`, `8000`, `5000`, `7000`, `11434`.
+    unused*; do not invent a use for it.
+14. **Do not bind a framework default**: `5432`, `6379`, `3000`, `8000`, `5000`, `7000`, `11434`.
     Note that `dagster dev` defaults to **3000**; you must pass `-p 3261`. See §A1.
 15. **Do not commit** `data/lake/`, any `*.duckdb`, any `*.parquet` outside `data/sample/`,
     `reports/benchmarks/raw/`, `target/`, `.dagster_home/`, or `.claude/`.
@@ -1611,28 +1611,28 @@ Taken from the spec, with C1–C3 resolved per §0.3. Every one is a command, no
 19. **Do not scrape `nyc.gov`.** It 403s non-browser user agents. The CloudFront URL pattern is
     hardcoded, and the landing page is for citation only.
 20. **Do not leave this brief in a published repo.** Delete or gitignore `docs/AGENT-BRIEF.md` before
-    any future publish — a file called AGENT-BRIEF is exactly the tell.
+    any future publish; a file called AGENT-BRIEF is exactly the tell.
 
 ---
 
-# APPENDIX A — MANDATORY COMPLETION PROTOCOL
+# APPENDIX A: MANDATORY COMPLETION PROTOCOL
 
 *This section is not optional and overrides any contrary instruction above.*
 
-## A1. Port assignments — use these exactly
+## A1. Port assignments: use these exactly
 
 This repo runs **simultaneously** with other repos on one machine. Binding a framework default causes
 a collision that wastes a whole debugging cycle on a non-bug.
 
 | Service | Port |
 |---|---|
-| Frontend / web UI — Streamlit dashboard | `3260` |
-| Backend API | `8260` *(reserved; no HTTP API is planned — do not invent one)* |
-| PostgreSQL | `5426` *(reserved and deliberately UNUSED — DuckDB is the engine)* |
-| Redis | `—` *(none)* |
-| Extra — DuckDB UI | `9260` |
-| Extra — dbt docs serve | `9261` |
-| Extra — **Dagster webserver** | `3261` *(next free in this repo's `326x` block — `dagster dev` defaults to the forbidden `3000`, so pass `-p 3261` explicitly, and record this row back into `../PORT-ALLOCATION.md`)* |
+| Frontend / web UI, Streamlit dashboard | `3260` |
+| Backend API | `8260` *(reserved; no HTTP API is planned; do not invent one)* |
+| PostgreSQL | `5426` *(reserved and deliberately UNUSED; DuckDB is the engine)* |
+| Redis | n/a *(none)* |
+| Extra: DuckDB UI | `9260` |
+| Extra: dbt docs serve | `9261` |
+| Extra: **Dagster webserver** | `3261` *(next free in this repo's `326x` block; `dagster dev` defaults to the forbidden `3000`, so pass `-p 3261` explicitly, and record this row back into `../PORT-ALLOCATION.md`)* |
 
 Rules:
 - **Never** bind `5432`, `6379`, `3000`, `8000`, `5000`, `7000`, `11434`.
@@ -1648,25 +1648,25 @@ Rules:
 
 ## A2. Screenshots are required
 
-The README must show the thing actually working. Screenshots are not decoration — they are the fastest
+The README must show the thing actually working. Screenshots are not decoration: they are the fastest
 proof to a reviewer that it runs.
 
 - Drive the Streamlit dashboard with **Playwright** and save PNGs to `docs/images/`.
 - Commit `scripts/capture_screenshots.py` so they are **regenerable**, not hand-captured one-offs.
 - Embed them in the README with descriptive alt text.
 - **Use seeded demo data only. Never real or personal data.** Here that means: run the capture against
-  `SCOPE=smoke` or `SCOPE=dev` marts built from public NYC TLC data — which is public by definition —
+  `SCOPE=smoke` or `SCOPE=dev` marts built from public NYC TLC data (which is public by definition)
   and never against a lake containing anything else.
 - **Capture at minimum:** (1) the congestion tab with the pre/post table **and its visible caveat
   line**, (2) the service-mix tab, (3) the Dagster UI showing a single `(fhvhv, 2025-03)` partition
-  backfill with unrelated partitions untouched — that screenshot *is* the incrementality claim, and
+  backfill with unrelated partitions untouched: that screenshot *is* the incrementality claim, and
   (4) a terminal capture of `make count SCOPE=full` printing the headline row count.
 
 ## A3. Diagrams are required
 
 - Mermaid blocks **inline in the README** (GitHub renders them natively).
 - Also export each to `docs/diagrams/` as `.svg` so they exist as files. **Both are committed.**
-- **Minimum set for this repo is the six in §7.4** — D1 system architecture (the hero), D2 ingest
+- **Minimum set for this repo is the six in §7.4**: D1 system architecture (the hero), D2 ingest
   state machine, D3 medallion lineage / schema drift, D4 DQ gate flow, D5 partition pruning,
   D6 benchmark protocol. D1 replaces the generic C4 container diagram; D3 replaces the ERD (the
   "entities" here are Parquet layers, not tables); D2 and D6 cover the critical paths; D3's lower half
@@ -1676,12 +1676,12 @@ proof to a reviewer that it runs.
 - Each diagram needs **one sentence beneath it** explaining the design decision it encodes. A diagram
   with no rationale is decoration.
 
-## A4. Self-verification — an automated loop you run and FIX, not a checklist you report
+## A4. Self-verification: an automated loop you run and FIX, not a checklist you report
 
 **You verify your own work. The owner does not run these checks.** Build the harness, run it, read the
 failures, fix them, re-run. Repeat until it passes. Only then report done.
 
-### A4.1 Build the fresh-clone verifier — commit it
+### A4.1 Build the fresh-clone verifier: commit it
 
 Create `scripts/verify_fresh_clone.sh`. It is a permanent artifact, not a throwaway: anyone can
 re-run it, and CI calls it.
@@ -1702,12 +1702,12 @@ git clone --quiet "$REPO_ROOT" "$WORK/clone"
 cd "$WORK/clone"
 
 # Only committed files exist here. Anything untracked that the quickstart needs
-# is a BUG — that is the entire point of this check.
+# is a BUG: that is the entire point of this check.
 # NOTE: data/sample/ is committed on purpose; the quickstart must NOT need the network.
 
 echo "==> Running the documented quickstart"
 # >>> These are the EXACT commands from README §Quickstart, verbatim, in order.
-#     Do not "improve" them here — if they need improving, fix the README and copy
+#     Do not "improve" them here: if they need improving, fix the README and copy
 #     the fixed version back into this script.
 # ---------------------------------------------------------------------------
 cp .env.example .env
@@ -1744,7 +1744,7 @@ echo "PASS: fresh clone reproduces the documented quickstart."
 
 Make it executable (`chmod +x`) and commit it.
 
-### A4.2 The fix loop — this is the part that matters
+### A4.2 The fix loop: this is the part that matters
 
 ```
 run ./scripts/verify_fresh_clone.sh
@@ -1764,31 +1764,31 @@ run ./scripts/verify_fresh_clone.sh
 
 **Never make it pass by weakening the check.** Do not delete the health assertion, skip the tests, or
 replace the quickstart with something easier than what the README tells a reader to run. If the README
-is wrong, fix the README — then verify the fixed version.
+is wrong, fix the README, then verify the fixed version.
 
 If you hit the same failure three times, write what you tried into `docs/PROGRESS.md`, pick the next
 slice, and come back to it. Do not silently drop the check.
 
-### A4.3 The other checks — same rule, fix don't report
+### A4.3 The other checks: same rule, fix don't report
 
 ```bash
-# (2) NO UNVERIFIABLE README CLAIM — every live link must resolve
+# (2) NO UNVERIFIABLE README CLAIM: every live link must resolve
 grep -oE 'https?://[^)"< ]+' README.md | sort -u | while read -r u; do
   printf '%s -> %s\n' "$u" "$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 "$u")"
 done
 # Any 000/404 presented as live: delete the claim or make it true. Do not leave it.
-# NOTE: do NOT loop this over the 159 CloudFront trip-data URLs — that trips the WAF (G1).
+# NOTE: do NOT loop this over the 159 CloudFront trip-data URLs: that trips the WAF (G1).
 # The README should link the nyc.gov landing page and the two /misc/ assets, nothing more.
 
-# (3) NO AGENT SCAFFOLDING TRACKED — must print nothing
+# (3) NO AGENT SCAFFOLDING TRACKED: must print nothing
 git ls-files | grep -iE 'CLAUDE\.md|AGENTS\.md|PORT-MAP|PORTS\.md|^PLAN\.md|LOOP_|FABLE|\.handoff|\.claude/'
 
-# (4) NUMBERS ARE REPRODUCIBLE — every README metric regenerates from a make target
+# (4) NUMBERS ARE REPRODUCIBLE: every README metric regenerates from a make target
 make report && git diff --exit-code -- README.md reports/RESULTS.md reports/DATA-QUALITY.md
 uv run python scripts/check_numbers.py
 # A number you cannot re-derive gets DELETED from the README. Do not round, hedge, or hand-wave it.
 
-# (5) NOTHING HEAVY IS COMMITTED — must print nothing
+# (5) NOTHING HEAVY IS COMMITTED: must print nothing
 git ls-files | grep -E '\.(duckdb|npz)$|^data/lake/|^reports/benchmarks/raw/'
 git ls-files -s | awk '$0 ~ /\.parquet$/ && $0 !~ /data\/sample\// {print "FAIL: "$0}'
 ```
@@ -1802,7 +1802,7 @@ just once.
 
 In your final message, paste the actual terminal output of a **passing**
 `./scripts/verify_fresh_clone.sh` run, plus the output of checks 2–5. Summaries are not evidence. If
-you fixed things to get there, list what you fixed — that list is the most useful thing you will
+you fixed things to get there, list what you fixed: that list is the most useful thing you will
 report.
 
 ## A5. Work autonomously in a loop
@@ -1810,7 +1810,7 @@ report.
 The owner is running several repos in parallel and cannot supervise this session. Work continuously
 rather than stopping to ask.
 
-- **Do not ask clarifying questions.** Every decision is already made — in this brief, in
+- **Do not ask clarifying questions.** Every decision is already made: in this brief, in
   `../REFERENCE-STYLE-GUIDE.md`, and in `../PORT-ALLOCATION.md`. If something is genuinely ambiguous,
   choose the option most consistent with those documents, **write the assumption down in
   `docs/adr/`**, and keep going.
@@ -1818,9 +1818,9 @@ rather than stopping to ask.
   boundaries.
 - If a five-hour usage window ends mid-run, the loop resumes you. On resume: run
   `git log --oneline -15`, read `docs/PROGRESS.md`, re-read this brief, then continue from the first
-  incomplete slice. **Check `meta._ingest_manifest` before re-ingesting anything** — the manifest,
+  incomplete slice. **Check `meta._ingest_manifest` before re-ingesting anything**: the manifest,
   not your memory, is the source of truth for what has landed.
-- Maintain `docs/PROGRESS.md` — tick each slice as it lands. That file is your resume point.
+- Maintain `docs/PROGRESS.md`: tick each slice as it lands. That file is your resume point.
 - **One heavy job at a time.** Never run two backfills, or a backfill and a benchmark, concurrently.
   The owner is using this laptop.
 - **Never fabricate a result to finish a slice.** If a metric is disappointing, **report the real

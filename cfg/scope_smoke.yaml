@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# smoke scope — 2025-06 across three services; the local dev loop and the published lake
+# smoke scope: 2025-06 across three services; the local dev loop and the published lake
 #
 # Scope is the ONLY dial between a 3-file smoke run and a 159-file backfill.
 # Every numbered stage takes --scope and nothing else changes. Widening the

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Stage 01 — measure the scope, then land bronze.
+"""Stage 01: measure the scope, then land bronze.
 
 Two modes, one stage, because both are the same question asked of the same remote
 files:
@@ -128,7 +128,7 @@ def main(args: argparse.Namespace) -> int:
     )
     print("manifest state: " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
     if orphans:
-        print(f"ERROR: {len(orphans)} orphaned .tmp file(s) — atomic publish was violated")
+        print(f"ERROR: {len(orphans)} orphaned .tmp file(s); atomic publish was violated")
         return 1
     if summary.rate_limited:
         print(

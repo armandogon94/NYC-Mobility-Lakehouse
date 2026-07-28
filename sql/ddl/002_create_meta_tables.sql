@@ -1,5 +1,5 @@
 -- ─────────────────────────────────────────────────────────────────────────────
--- meta._ingest_manifest — THE incrementality core.
+-- meta._ingest_manifest: THE incrementality core.
 --
 -- Incrementality is *state*, not a flag. This table is the only authority on
 -- what has landed: a resumed session reads it, not the filesystem and not the
@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS meta._ingest_manifest (
     PRIMARY KEY (service, year, month)
 );
 
--- meta._run_log — one row per stage invocation. Makes "when did this number
+-- meta._run_log: one row per stage invocation. Makes "when did this number
 -- change, and which commit produced it" answerable with a query rather than
 -- with git archaeology.
 CREATE TABLE IF NOT EXISTS meta._run_log (

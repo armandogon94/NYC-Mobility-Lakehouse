@@ -1,12 +1,12 @@
 #!/usr/bin/env python
-"""Measure Table 5 — incrementality and idempotency — with two consecutive re-runs.
+"""Measure Table 5, incrementality and idempotency, with two consecutive re-runs.
 
 Both load-bearing **re-run, no changes** rows must show zero partitions touched
 and zero rows written. Measuring twice is necessary because the manifest state
 after the first skip is ``SKIPPED_UNCHANGED`` rather than ``VERIFIED``; a single
 re-run cannot prove that both terminal states preserve idempotency.
 
-Runs offline against the already-landed lake plus the manifest — it re-probes the
+Runs offline against the already-landed lake plus the manifest; it re-probes the
 upstream host for etags, which is one HEAD per partition with the configured
 spacing, and nothing else.
 
@@ -91,7 +91,7 @@ def main() -> int:
     lake_root = settings.lake_path
 
     if not settings.db_path.exists():
-        print("no lake catalogue — run `make all SCOPE=...` first")
+        print("no lake catalogue; run `make all SCOPE=...` first")
         return 1
 
     operations: list[dict[str, Any]] = []

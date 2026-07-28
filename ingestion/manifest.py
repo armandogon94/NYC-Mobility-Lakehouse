@@ -1,4 +1,4 @@
-"""``meta._ingest_manifest`` — the incrementality core.
+"""``meta._ingest_manifest``: the incrementality core.
 
 Incrementality is **state plus physical evidence**, not a flag. A resumed session
 asks this table what landed and the caller confirms that the expected partition

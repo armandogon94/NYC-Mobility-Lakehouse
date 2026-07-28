@@ -1,10 +1,10 @@
-# ADR-0009 — The root file budget, and what "PRAGMAs in one place" actually means
+# ADR-0009: The root file budget, and what "PRAGMAs in one place" actually means
 
 **Status:** accepted · **Date:** 2026-07-25 · **Deciders:** Armando Gonzalez
 
 Two specification conflicts, resolved here so neither is re-litigated.
 
-## C1 — the numbered stages are the architecture surface, and are exempt from the root budget
+## C1: the numbered stages are the architecture surface, and are exempt from the root budget
 
 The specification requires both:
 
@@ -31,11 +31,11 @@ export at the root is dead weight that will silently go stale. If a `pip`-only
 consumer ever needs one, `uv export` writes it to `docs/requirements.export.txt`
 at release time.
 
-## C2 — the invariant is one *writer*, not one *mention*
+## C2: the invariant is one *writer*, not one *mention*
 
 The specification asks for
 `grep -c 'memory_limit' --include='*.py' -r . == 1`. That becomes unsatisfiable the
-moment a test asserts the PRAGMA is set — which the same criterion implies it
+moment a test asserts the PRAGMA is set, which the same criterion implies it
 should, because an untested invariant is a comment.
 
 **Resolution.** The invariant is **exactly one writer**. The check looks for the
@@ -47,7 +47,7 @@ it carries; a doc reference is not a writer.
 Implemented twice, deliberately: as a grep step in `ci.yml`, and as
 `tests/test_architecture.py::test_memory_limit_is_written_in_exactly_one_module`.
 
-## C3 — numeric set membership is repository-wide, but not field-level provenance
+## C3: numeric set membership is repository-wide, but not field-level provenance
 
 The specification greps the README for `[0-9]{3},[0-9]{3},[0-9]{3}` and requires
 each match to "also appear in `reports/scale.json`". It cannot pass as written:

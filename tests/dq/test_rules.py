@@ -2,8 +2,8 @@
 
 Every row below has a known verdict written next to it. That is the whole point:
 a data-quality rule that has never been shown a row it should reject is not a
-rule, it is a comment. Each test asserts both directions — the rule fires on the
-bad rows AND leaves the good ones alone — because a predicate that rejects
+rule, it is a comment. Each test asserts both directions: the rule fires on the
+bad rows AND leaves the good ones alone, because a predicate that rejects
 everything also "catches" every defect.
 """
 

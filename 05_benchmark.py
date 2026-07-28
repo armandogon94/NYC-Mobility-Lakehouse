@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Stage 05 — the storage benchmark and the six ablations.
+"""Stage 05: the storage benchmark and the six ablations.
 
 Single-process by design. Two concurrent benchmark processes measure each other,
 and one job at a time is a hard rule here.
@@ -349,7 +349,7 @@ def main(args: argparse.Namespace) -> int:
 
     elapsed = time.perf_counter() - started
     verdicts = [r["verdict"] for r in ablation_rows if r["verdict"]]
-    # The run-id-stamped trial log stays local and gitignored — it accumulates one file
+    # The run-id-stamped trial log stays local and gitignored; it accumulates one file
     # per run. The trials that back the PUBLISHED summary are copied to a stable path
     # that .gitignore un-ignores by name, so a fresh clone gets the observations and not
     # only the conclusions. A run-id-dependent .gitignore rule would have to be edited

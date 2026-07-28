@@ -1,7 +1,7 @@
 {{ config(materialized = 'view', tags = ['intermediate']) }}
 
 -- Trips joined to their pickup and dropoff zones, plus the derived attributes
--- every mart needs. Defined ONCE here rather than copy-pasted into each mart —
+-- every mart needs. Defined ONCE here rather than copy-pasted into each mart:
 -- a reference repo in this portfolio pastes one score formula into four dashboard
 -- tabs, and they have since drifted apart.
 

@@ -143,7 +143,7 @@ def select_expressions(available: frozenset[str]) -> dict[str, str]:
         # charged"; NULL correctly says "this feed vintage has no such concept".
         "cbd_congestion_fee": f"CAST({coalesced('cbd_congestion_fee', available)} AS DOUBLE)",
         "total_amount": 'CAST("total_amount" AS DOUBLE)',
-        # Null by construction — yellow publishes no driver payout (DQ rule 14).
+        # Null by construction: yellow publishes no driver payout (DQ rule 14).
         "driver_pay": "CAST(NULL AS DOUBLE)",
         "passenger_count": f"CAST({coalesced('passenger_count', available)} AS BIGINT)",
     }

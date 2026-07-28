@@ -1,4 +1,4 @@
-# ADR-0003 — Treat a CloudFront 403 as a rate limit, and shape every remote loop
+# ADR-0003: Treat a CloudFront 403 as a rate limit, and shape every remote loop
 
 **Status:** accepted · **Date:** 2026-07-25 · **Deciders:** Armando Gonzalez
 
@@ -7,7 +7,7 @@
 Spec research observed an unpublished request-rate limit on
 `d37ci6vzurychx.cloudfront.net`: after roughly 50–60 rapid range or HEAD
 requests, **every** request returned `HTTP 403` with a 919-byte CloudFront
-`Request blocked.` body — *including files that succeeded seconds earlier*.
+`Request blocked.` body, *including files that succeeded seconds earlier*.
 That approximate threshold is a planning input and was not measured by a
 recorded run in this repository.
 
@@ -39,7 +39,7 @@ Six mitigations, all of them, all on by default:
    present. A terminal row whose file is missing re-enters `CLAIMED`; an etag
    change does the same.
 6. **`ingestion/retry.py` classifies a 403 from this host as `RETRY_LATER`, never
-   `FATAL`** — and `RETRY_LATER` stops the run *cleanly* rather than retrying in
+   `FATAL`**, and `RETRY_LATER` stops the run *cleanly* rather than retrying in
    place, because retrying inside the penalty box lengthens it.
 
 CI never touches this host at all (AC-2); it runs `SCOPE=ci` against the committed

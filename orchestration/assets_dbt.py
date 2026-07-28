@@ -5,14 +5,14 @@ is the *same* graph dbt itself builds. Re-declaring the models here by hand woul
 create a second definition that silently drifts from the first.
 
 The manifest is a build artifact and is gitignored, so this module degrades to an
-empty asset set when it is absent rather than failing at import time — an
+empty asset set when it is absent rather than failing at import time, an
 orchestrator that cannot be imported without a prior dbt run is not a thin wrapper.
 """
 
 # NOTE: no `from __future__ import annotations` in this module, deliberately.
 # Dagster validates the `context` parameter's annotation by comparing the resolved
 # CLASS, and PEP 563 string annotations make that check fail with
-# "Cannot annotate `context` parameter with type AssetExecutionContext" — which reads
+# "Cannot annotate `context` parameter with type AssetExecutionContext", which reads
 # as though the annotation were wrong when it is in fact correct but stringified.
 
 from pathlib import Path

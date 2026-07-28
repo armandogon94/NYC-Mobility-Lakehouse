@@ -1,4 +1,4 @@
-# ADR-0008 — There is no LLM anywhere in this repository, and that is the decision
+# ADR-0008: There is no LLM anywhere in this repository, and that is the decision
 
 **Status:** accepted · **Date:** 2026-07-25 · **Deciders:** Armando Gonzalez
 
@@ -30,7 +30,7 @@ is there no LLM here".
    (result-set equality, not string match), a deterministic keyword-template
    baseline as the floor, and per-model p50/p95 latency and USD from **API usage
    fields, not estimates**. With ~30 questions the binomial noise floor is wide
-   enough that "beat the baseline" is often unprovable — and that would have to be
+   enough that "beat the baseline" is often unprovable, and that would have to be
    the published result.
 3. **Restraint is the more senior signal.** Declining to add a component that does
    not serve the thesis is the same judgement as declining to round 968 million up

@@ -1,4 +1,4 @@
-"""Streamlit read path — gold marts only, through a READ-ONLY connection.
+"""Streamlit read path: gold marts only, through a READ-ONLY connection.
 
 This module imports nothing from ``ingestion``, ``lakehouse`` or ``dq``, and
 ``tests/test_architecture.py`` asserts that with an AST import graph. The lake on
@@ -59,7 +59,7 @@ def query(sql: str) -> object:
 st.title("NYC Mobility Lakehouse")
 st.caption(
     "Gold marts only, read-only connection. Every figure here is the same data the "
-    "published tables are rendered from — see reports/RESULTS.md."
+    "published tables are rendered from. See reports/RESULTS.md."
 )
 
 if not DB_PATH.exists():
@@ -118,7 +118,7 @@ with driver:
     st.subheader("What share of an fhvhv passenger fare reaches the driver?")
     st.info(
         "fhvhv only. yellow and green publish no `driver_pay` column at all, so a row "
-        "for them here would be a fabricated zero rather than a measurement — DQ rule 14 "
+        "for them here would be a fabricated zero rather than a measurement. DQ rule 14 "
         "asserts the conform layer never invents that value.",
         icon="🔎",
     )

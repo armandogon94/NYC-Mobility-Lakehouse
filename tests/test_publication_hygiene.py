@@ -326,7 +326,7 @@ def test_dirty_git_sha_is_never_rendered_as_a_bare_commit():
 
     rendered = runmeta.format_git_provenance({"git_sha": "fd8cd8f", "git_dirty": True})
 
-    assert rendered == "fd8cd8f (DIRTY WORKING TREE — not reproducible from this commit)"
+    assert rendered == "fd8cd8f (DIRTY WORKING TREE; not reproducible from this commit)"
 
 
 def test_run_meta_records_working_tree_state(monkeypatch):

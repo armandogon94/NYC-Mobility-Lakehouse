@@ -58,7 +58,7 @@ def test_median_of_an_even_sample_interpolates():
 
 def test_seven_repeats_gives_a_meaningful_p95():
     # AC-10 requires >= 7 repeats. With 7, p95 interpolates between the 6th and
-    # 7th values, which is the weakest defensible p95 — hence the floor.
+    # 7th values, which is the weakest defensible p95, hence the floor.
     values = [float(i) for i in range(1, 8)]
     assert percentile(values, 0.95) == pytest.approx(6.7)  # 6*0.3 + 7*0.7
 

@@ -21,7 +21,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-NOTE ON DATA — the MIT licence above covers the CODE ONLY
+NOTE ON DATA: the MIT licence above covers the CODE ONLY
 ================================================================================
 
 The MIT grant above applies to the source code, configuration, SQL, dbt models,

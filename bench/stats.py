@@ -2,7 +2,7 @@
 
 The verdict is the point of this module. ``WIN``, ``NULL`` and ``REGRESSION`` are
 derived from whether the bootstrap 95 % confidence interval of the delta excludes
-zero — **the author does not get to choose the word.** That is the whole
+zero: **the author does not get to choose the word.** That is the whole
 difference between a benchmark and a marketing table:
 
 * ``NULL`` **iff** the CI contains 0. A null result is a passing outcome and a
@@ -13,7 +13,7 @@ difference between a benchmark and a marketing table:
 A table of six ablations that all return WIN is evidence of a broken measurement
 protocol, not evidence of skill.
 
-Pure functions only. No I/O, no DuckDB, no clock — so every claim here is testable
+Pure functions only. No I/O, no DuckDB, no clock, so every claim here is testable
 against a known reference distribution.
 """
 
@@ -168,7 +168,7 @@ def bootstrap_ci(
     if statistic not in {"median", "mean"}:
         raise ValueError(f"unknown statistic {statistic!r}")
 
-    rng = random.Random(seed)  # noqa: S311 — statistical resampling, not cryptography
+    rng = random.Random(seed)  # noqa: S311, statistical resampling, not cryptography
     n = len(values)
     draws = [estimator([values[rng.randrange(n)] for _ in range(n)]) for _ in range(resamples)]
     alpha = (1.0 - level) / 2.0
@@ -228,7 +228,7 @@ def bootstrap_delta_ci(
     if not control or not variant:
         raise ValueError("bootstrap delta needs two non-empty samples")
     estimator = median if statistic == "median" else _mean
-    rng = random.Random(seed)  # noqa: S311 — statistical resampling
+    rng = random.Random(seed)  # noqa: S311, statistical resampling
     nc, nv = len(control), len(variant)
     draws = [
         estimator([variant[rng.randrange(nv)] for _ in range(nv)])
@@ -283,7 +283,7 @@ def relative_delta(control_point: float, variant_point: float) -> float | None:
     Returns
     -------
     float or None
-        ``(variant - control) / control``, or ``None`` when the control is zero —
+        ``(variant - control) / control``, or ``None`` when the control is zero,
         an undefined ratio is reported as absent, never as 0.
     """
     if control_point == 0.0:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Stage 02 — conform three drifting sources onto the frozen 16-column schema.
+"""Stage 02: conform three drifting sources onto the frozen 16-column schema.
 
 Reads **bronze Parquet on disk only**. It never re-fetches from the network, and
 ``tests/test_architecture.py`` asserts that no ``https`` URL appears anywhere in
@@ -66,7 +66,7 @@ def main(args: argparse.Namespace) -> int:
         return 0
 
     if not pending:
-        print("no bronze partitions found for this scope — run `make ingest SCOPE=...` first")
+        print("no bronze partitions found for this scope; run `make ingest SCOPE=...` first")
         return 1
 
     results = []

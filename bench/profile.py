@@ -96,7 +96,7 @@ def read_profile(path: Path) -> dict[str, int | None]:
     -------
     dict
         ``bytes_read`` and ``rows_scanned``, each ``None`` when the profiler did
-        not report it. A missing measurement is reported as absent, never as 0 —
+        not report it. A missing measurement is reported as absent, never as 0,
         a 0 in the bytes-read column would be a false claim about pruning.
     """
     if not path.exists():

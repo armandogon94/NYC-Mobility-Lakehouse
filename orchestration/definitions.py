@@ -5,7 +5,7 @@ in a subprocess with ``orchestration`` blocked on ``sys.meta_path``. The orchest
 is a scheduling and observability surface over the same functions the CLI calls; the
 authority on what has landed is ``meta._ingest_manifest``, not Dagster's run history.
 
-Start it on this repository's assigned port — ``dagster dev`` defaults to 3000, which
+Start it on this repository's assigned port; ``dagster dev`` defaults to 3000, which
 is forbidden here::
 
     make dagster        # dagster dev -p 3261 -m orchestration.definitions

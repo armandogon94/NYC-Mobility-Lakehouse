@@ -1,4 +1,4 @@
-# ADR-0007 — Benchmarks run host-native; container trials are tagged and excluded
+# ADR-0007: Benchmarks run host-native; container trials are tagged and excluded
 
 **Status:** accepted · **Date:** 2026-07-25 · **Deciders:** Armando Gonzalez
 
@@ -35,4 +35,4 @@ CI builds the image but deliberately does **not** run the benchmark.
 - Nothing here is a distributed-systems claim, and the README's Limitations
   section says so.
 - The container path is still verified end to end for *correctness* by
-  `scripts/verify_fresh_clone.sh` — just not for *performance*.
+  `scripts/verify_fresh_clone.sh`, just not for *performance*.

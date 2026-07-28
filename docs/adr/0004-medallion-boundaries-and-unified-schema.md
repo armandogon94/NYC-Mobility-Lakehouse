@@ -1,4 +1,4 @@
-# ADR-0004 — Bronze is byte-faithful, silver is the only conformed shape, and the boundary is a filesystem path
+# ADR-0004: Bronze is byte-faithful, silver is the only conformed shape, and the boundary is a filesystem path
 
 **Status:** accepted · **Date:** 2026-07-25 · **Deciders:** Armando Gonzalez
 
@@ -7,7 +7,7 @@
 "Bronze/silver/gold" is the most over-claimed phrase in data engineering. Most
 repositories that use it have three directories and no invariants, and the
 give-away is a silver layer that re-reads the *original source* rather than
-bronze — which quietly makes the raw layer a dead end nobody can reprocess from.
+bronze, which quietly makes the raw layer a dead end nobody can reprocess from.
 
 Three services here publish 19, 20, 21 and 25 columns depending on service and
 year, verified from the live Parquet footers on 2026-07-25.
@@ -27,7 +27,7 @@ and for `read_parquet('https`.
 types, asserted exactly by `tests/lakehouse/test_conform.py`.
 
 **Conform is pure.** `lakehouse/conform/` builds SQL expression strings and does
-no I/O — a test asserts it imports neither `duckdb` nor `pathlib` — so the whole
+no I/O (a test asserts it imports neither `duckdb` nor `pathlib`), so the whole
 drift contract is testable against a synthetic row instead of a gigabyte.
 
 **An unexpected upstream column fails loudly and by name.** `UnexpectedColumnError`
@@ -51,7 +51,7 @@ quarantined.
 3. **Cross-service naming and semantics.** `tpep_*` / `lpep_*` / bare timestamps;
    `trip_distance` vs `trip_miles`; and fhvhv publishes **no `total_amount` at
    all**, so silver derives it and `data/README.md` says so. DQ rule 5 (fare
-   reconciliation) excludes fhvhv for exactly that reason — the rule would be
+   reconciliation) excludes fhvhv for exactly that reason: the rule would be
    tautological there and would report a meaningless perfect score.
 
 ## Consequences

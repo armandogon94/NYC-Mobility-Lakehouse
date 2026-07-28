@@ -73,7 +73,7 @@ def figure_dq(reports: Path, out: Path) -> Path | None:
         ax.text(value * 1.15, index, f"{value:.4f}%", va="center", fontsize=8, color=INK)
     style(
         ax,
-        f"Measured DQ fail rate per rule — SCOPE={dq['run_meta']['scope']}, "
+        f"Measured DQ fail rate per rule, SCOPE={dq['run_meta']['scope']}, "
         f"{dq['rows_checked']:,} rows checked",
         "fail rate (%, log scale)",
         "",
@@ -97,7 +97,7 @@ def figure_dq(reports: Path, out: Path) -> Path | None:
 
 
 def figure_threads(reports: Path, out: Path) -> Path | None:
-    """Ablation A6 — thread scaling, with the CI drawn as an error bar."""
+    """Ablation A6: thread scaling, with the CI drawn as an error bar."""
     bench = load(reports, "benchmarks/summary.json")
     if not bench:
         return None
@@ -127,7 +127,7 @@ def figure_threads(reports: Path, out: Path) -> Path | None:
     ax.legend(fontsize=8, frameon=False)
     style(
         ax,
-        "Ablation A6 — thread scaling of a full-scan aggregate (measured)",
+        "Ablation A6: thread scaling of a full-scan aggregate (measured)",
         "DuckDB threads",
         "median wall time (ms)",
     )
@@ -135,7 +135,7 @@ def figure_threads(reports: Path, out: Path) -> Path | None:
         0.01,
         0.01,
         "The reference machine has 4 performance + 6 efficiency cores. Scaling was "
-        "PREDICTED to flatten after 4; it did not fully — every point's 95% CI excludes "
+        "PREDICTED to flatten after 4; it did not fully. Every point's 95% CI excludes "
         "zero, so all four are WIN. Published as measured.",
         fontsize=7,
         color=MUTED,
@@ -148,7 +148,7 @@ def figure_threads(reports: Path, out: Path) -> Path | None:
 
 
 def figure_verdicts(reports: Path, out: Path) -> Path | None:
-    """Plot the verdict distribution — the honesty check, as a chart."""
+    """Plot the verdict distribution: the honesty check, as a chart."""
     bench = load(reports, "benchmarks/summary.json")
     if not bench or not bench.get("verdict_counts"):
         return None

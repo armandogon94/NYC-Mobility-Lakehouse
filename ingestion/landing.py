@@ -1,4 +1,4 @@
-"""Bronze landing — medallion layer 1, byte-faithful plus lineage columns.
+"""Bronze landing: medallion layer 1, byte-faithful plus lineage columns.
 
 Bronze does no cleaning. Ever. It adds three lineage columns (``_source_file``,
 ``_ingested_at``, ``_source_etag``) and otherwise preserves whatever the city
@@ -102,7 +102,7 @@ def _remote_source_sql(url: str, etag: str | None) -> str:
     Parameters
     ----------
     url
-        Explicit URL — never a glob (gotcha G2).
+        Explicit URL, never a glob (gotcha G2).
     etag
         Upstream etag, recorded as a lineage column so a published row count can
         be pinned to a specific upstream revision.
@@ -190,7 +190,7 @@ def land_partition(
         result = con.execute("SELECT count(*) FROM read_parquet(?)", [str(tmp)]).fetchone()
         rows = int(result[0]) if result else 0
         size = tmp.stat().st_size
-        os.replace(tmp, final)  # atomic publish — no torn file is ever observable
+        os.replace(tmp, final)  # atomic publish; no torn file is ever observable
     except BaseException:
         # Includes KeyboardInterrupt on purpose: a Ctrl-C must not leave a
         # partial parquet behind. The landing loop asserts zero .tmp files.
@@ -370,7 +370,7 @@ def land_scope(
                 lambda: land_partition(
                     con,
                     lake_root,
-                    service=service,  # noqa: B023 — consumed before the next iteration
+                    service=service,  # noqa: B023, consumed before the next iteration
                     year=year,  # noqa: B023
                     month=month,  # noqa: B023
                     source_sql=source_sql,  # noqa: B023

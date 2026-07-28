@@ -6,7 +6,7 @@ The distinction is not cosmetic and it is not a log level:
     The rows stay in the mart. The fail rate is written to
     ``gold.fct_data_quality`` and trended across months. Nothing is removed,
     because a warn-level rule describes data that is *odd*, not data that is
-    *unusable* — a negative total is a real refund, and deleting it would bias
+    *unusable*: a negative total is a real refund, and deleting it would bias
     every revenue figure upward.
 
 ``ERROR``
@@ -61,7 +61,7 @@ class Breach:
         Returns
         -------
         str
-            Rate to four decimal places — several real rates in this dataset are
+            Rate to four decimal places; several real rates in this dataset are
             around 0.001-0.01 %, and rounding to two decimals destroys the finding.
         """
         return (

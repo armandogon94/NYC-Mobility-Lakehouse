@@ -1,4 +1,4 @@
-# ADR-0002 — Commit 3,000 rows, gitignore the lake, and separate code licence from data terms
+# ADR-0002: Commit 3,000 rows, gitignore the lake, and separate code licence from data terms
 
 **Status:** accepted · **Date:** 2026-07-25 · **Deciders:** Armando Gonzalez
 

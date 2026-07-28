@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# Agent runtime — never commit
+# Agent runtime, never commit
 # ─────────────────────────────────────────────────────────────────────────────
 .claude/
 .aider*
@@ -8,7 +8,7 @@
 LOOP_*
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Data lake and datasets — NEVER commit. Only data/sample/ is tracked.
+# Data lake and datasets: NEVER commit. Only data/sample/ is tracked.
 # ─────────────────────────────────────────────────────────────────────────────
 # NOTE: git does not descend into an excluded DIRECTORY, so the lake is excluded by
 # ignoring the CONTENTS of data/ and then re-including the sample explicitly.
@@ -45,7 +45,7 @@ runs/
 *.sqlite3
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Model / experiment artifacts (none expected in this repo — kept as a guard)
+# Model / experiment artifacts (none expected in this repo, kept as a guard)
 # ─────────────────────────────────────────────────────────────────────────────
 *.pt
 *.pth
@@ -59,7 +59,7 @@ mlruns/
 mlartifacts/
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Reports — summaries plus the one published raw trial file are committed
+# Reports: summaries plus the one published raw trial file are committed
 # ─────────────────────────────────────────────────────────────────────────────
 reports/benchmarks/raw/*
 !reports/benchmarks/summary.json
@@ -93,7 +93,7 @@ history/
 schedules/
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Secrets / local operational values — .env.example is the only committed one
+# Secrets / local operational values; .env.example is the only committed one
 # ─────────────────────────────────────────────────────────────────────────────
 .env
 .env.*
@@ -181,8 +181,8 @@ Thumbs.db
 node_modules/
 npm-debug.log*
 
-# Codex context — deliberately NOT committed (AI-agent tell)
+# Codex context, deliberately NOT committed (AI-agent tell)
 AGENTS.md
-# VPS topology + port inventory — local only, never published (discloses private project names)
+# VPS topology + port inventory: local only, never published (discloses private project names)
 PORT-MAP.md
 PORTS.md

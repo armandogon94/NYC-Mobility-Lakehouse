@@ -1,10 +1,10 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# bench.yaml — the measurement protocol, in one file.
+# bench.yaml: the measurement protocol, in one file.
 #
 # `repeats: 7` and `warmups: 2` are the AC-10 floor and are not negotiable
 # downwards: p95 over fewer than 7 trials is not a p95. Every published delta
 # carries a bootstrap 95 % CI, and every ablation verdict is derived
-# MECHANICALLY from whether that CI excludes zero — the harness picks the word,
+# MECHANICALLY from whether that CI excludes zero: the harness picks the word,
 # not the author.
 #
 # What this file does NOT control, and what docs/benchmark-methodology.md says

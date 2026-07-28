@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Stage 00 — bootstrap: create the lake, the schemas, and the zone dimension.
+"""Stage 00, bootstrap: create the lake, the schemas, and the zone dimension.
 
 Idempotent by construction: the schemas use ``CREATE ... IF NOT EXISTS`` and the
 zone fetch is guarded by a sha256 comparison, so a second run performs no network

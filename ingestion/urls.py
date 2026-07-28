@@ -61,7 +61,7 @@ def build_url(sources: SourcesConfig, service: str, year: int, month: int) -> st
     year
         Four-digit year.
     month
-        Month, 1–12. Zero-padded in the filename — the upstream host is strict.
+        Month, 1–12. Zero-padded in the filename; the upstream host is strict.
 
     Returns
     -------

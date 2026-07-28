@@ -6,8 +6,8 @@ reproducible:
 * **warm** mode reuses one process and one connection. The first two executions are
   discarded, then 7 are recorded.
 * **cold** mode opens a **fresh DuckDB connection** per trial. The macOS page cache
-  is *not* purged — that needs ``sudo purge``, which would destroy reproducibility
-  and is off by default — so "cold" here means *cold process state, warm OS cache*.
+  is *not* purged (that needs ``sudo purge``, which would destroy reproducibility
+  and is off by default), so "cold" here means *cold process state, warm OS cache*.
   That is stated in every published footer rather than glossed.
 * ``bytes_read`` comes from DuckDB's profiler on a separate, unrecorded execution,
   because profiling itself costs time and must not contaminate the timings.
@@ -83,7 +83,7 @@ def load_query(query_id: str) -> str:
     FileNotFoundError
         If the file is missing.
     ValueError
-        If the template has no backend placeholder — a query hardcoding one
+        If the template has no backend placeholder, a query hardcoding one
         backend would silently compare a backend against itself.
     """
     path = QUERY_DIR / f"{query_id}.sql"

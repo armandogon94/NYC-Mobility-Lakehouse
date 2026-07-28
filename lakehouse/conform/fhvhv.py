@@ -1,15 +1,15 @@
 """Conform high-volume for-hire vehicles (Uber/Lyft) onto ``UNIFIED_TRIP_SCHEMA``.
 
 This is the service that makes the unified schema worth having. It is the largest
-by far — 19,868,009 rows in 2025-06 alone, measured — and it agrees with the two
+by far (19,868,009 rows in 2025-06 alone, measured), and it agrees with the two
 street-hail services on almost no column name:
 
-* ``pickup_datetime`` / ``dropoff_datetime`` — bare, neither ``tpep`` nor ``lpep``.
+* ``pickup_datetime`` / ``dropoff_datetime``: bare, neither ``tpep`` nor ``lpep``.
 * ``trip_miles`` rather than ``trip_distance``; ``trip_time`` is **already in
   seconds**, so unlike yellow and green there is no timestamp arithmetic.
 * ``base_passenger_fare`` rather than ``fare_amount``; ``tips`` rather than
   ``tip_amount``; ``tolls`` rather than ``tolls_amount``.
-* ``airport_fee`` in **lower case** — drift axis 2, the mirror of yellow's
+* ``airport_fee`` in **lower case**: drift axis 2, the mirror of yellow's
   ``Airport_fee``.
 * **There is no ``total_amount`` column.** It is derived here from the published
   components, and the derivation is stated in ``data/README.md`` so nobody mistakes
@@ -56,7 +56,7 @@ KNOWN_COLUMNS: Final[frozenset[str]] = frozenset(
         "bcf",
         "sales_tax",
         "congestion_surcharge",
-        "airport_fee",  # lower case — drift axis 2
+        "airport_fee",  # lower case, drift axis 2
         "tips",
         "driver_pay",
         "shared_request_flag",
@@ -126,7 +126,7 @@ def _derived_total(available: frozenset[str]) -> str:
     """Derive ``total_amount``, which fhvhv does not publish.
 
     The derivation is base fare + tolls + every surcharge + tips + the CBD fee.
-    It is arithmetic over published components, not an estimate — but it *is* a
+    It is arithmetic over published components, not an estimate, but it *is* a
     derivation, and the README and ``data/README.md`` both say so.
 
     Parameters
@@ -178,7 +178,7 @@ def select_expressions(available: frozenset[str]) -> dict[str, str]:
         "pu_location_id": 'CAST("PULocationID" AS INTEGER)',
         "do_location_id": 'CAST("DOLocationID" AS INTEGER)',
         "trip_miles": 'CAST("trip_miles" AS DOUBLE)',
-        # trip_time is already seconds — no timestamp arithmetic, unlike yellow/green.
+        # trip_time is already seconds; no timestamp arithmetic, unlike yellow/green.
         "trip_seconds": f"CAST({coalesced('trip_time', available)} AS BIGINT)",
         "base_fare": 'CAST("base_passenger_fare" AS DOUBLE)',
         "tips": f"CAST({coalesced('tips', available, '0')} AS DOUBLE)",
@@ -188,7 +188,7 @@ def select_expressions(available: frozenset[str]) -> dict[str, str]:
         # DERIVED, not published. See _derived_total and data/README.md.
         "total_amount": f"CAST({_derived_total(available)} AS DOUBLE)",
         "driver_pay": f"CAST({coalesced('driver_pay', available)} AS DOUBLE)",
-        # Null by construction — fhvhv publishes no passenger count (DQ rule 14).
+        # Null by construction: fhvhv publishes no passenger count (DQ rule 14).
         "passenger_count": "CAST(NULL AS BIGINT)",
     }
 

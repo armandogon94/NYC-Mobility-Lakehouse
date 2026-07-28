@@ -123,7 +123,7 @@ def git_sha(short: bool = True) -> str:
     if not short:
         argv = ["git", "rev-parse", "HEAD"]
     try:
-        out = subprocess.run(  # noqa: S603 — fixed argv, no shell, no user input
+        out = subprocess.run(  # noqa: S603, fixed argv, no shell, no user input
             argv,
             capture_output=True,
             text=True,
@@ -169,7 +169,7 @@ def git_dirty(repo_root: Path | None = None) -> bool | None:
     ]
     working_tree = repo_root or Path(__file__).resolve().parent.parent
     try:
-        result = subprocess.run(  # noqa: S603 — fixed argv, no shell, no user input
+        result = subprocess.run(  # noqa: S603, fixed argv, no shell, no user input
             argv,
             capture_output=True,
             text=True,
@@ -200,10 +200,10 @@ def format_git_provenance(meta: Mapping[str, Any]) -> str:
     sha = str(meta.get("git_sha") or "unknown")
     dirty = meta.get("git_dirty")
     if dirty is True:
-        return f"{sha} (DIRTY WORKING TREE — not reproducible from this commit)"
+        return f"{sha} (DIRTY WORKING TREE; not reproducible from this commit)"
     if dirty is False:
         return sha
-    return f"{sha} (working-tree state not recorded — reproducibility unverified)"
+    return f"{sha} (working-tree state not recorded; reproducibility unverified)"
 
 
 def new_run_id() -> str:
@@ -254,7 +254,7 @@ def write_json(path: Path, payload: dict[str, Any]) -> Path:
     """Write a report artifact deterministically.
 
     Keys are sorted and the file ends with a newline, so re-running a stage
-    produces a byte-identical diff for unchanged data — which is what lets
+    produces a byte-identical diff for unchanged data, which is what lets
     ``docs-drift.yml`` fail on a hand-edit.
 
     Parameters

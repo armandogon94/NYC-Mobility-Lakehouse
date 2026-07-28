@@ -73,7 +73,7 @@ models:
   - name: dim_date
     description: >-
       Generated from the dates actually present in the lake, not from a hardcoded
-      calendar — a dimension spanning years the lake lacks invites joins that
+      calendar; a dimension spanning years the lake lacks invites joins that
       silently produce empty rows.
     columns:
       - name: date_day
@@ -156,7 +156,7 @@ models:
   - name: mart_driver_economics
     description: >-
       Business question 3: what share of an fhvhv passenger fare reaches the
-      driver? fhvhv only — yellow and green publish no driver_pay, and a row for
+      driver? fhvhv only; yellow and green publish no driver_pay, and a row for
       them here would be a fabricated zero.
     columns:
       - name: service

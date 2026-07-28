@@ -1,4 +1,4 @@
-"""Data-quality asset checks — one per rule, so failures surface in the Dagster UI.
+"""Data-quality asset checks: one per rule, so failures surface in the Dagster UI.
 
 The checks call :mod:`dq.engine`, the same code path ``03_data_quality.py`` uses.
 Nothing is re-evaluated differently for the UI's benefit: a check that disagreed with
@@ -8,7 +8,7 @@ the published scorecard would be worse than no check.
 # NOTE: no `from __future__ import annotations` in this module, deliberately.
 # Dagster validates the `context` parameter's annotation by comparing the resolved
 # CLASS, and PEP 563 string annotations make that check fail with
-# "Cannot annotate `context` parameter with type AssetExecutionContext" — which reads
+# "Cannot annotate `context` parameter with type AssetExecutionContext", which reads
 # as though the annotation were wrong when it is in fact correct but stringified.
 
 from collections.abc import Iterator

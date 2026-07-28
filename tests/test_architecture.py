@@ -11,7 +11,7 @@ Four invariants:
 2. ``ingestion/`` imports nothing from ``dbt``, ``dashboard`` or ``orchestration``.
 3. Deleting ``orchestration/`` leaves the ``00``-``06`` pipeline working. Dagster is
    a thin wrapper, and the documented fallback if the
-   dagster/dagster-dbt/dbt-core trio ever fails to resolve is to drop Dagster — so
+   dagster/dagster-dbt/dbt-core trio ever fails to resolve is to drop Dagster, so
    that must cost one slice, not the project.
 4. No ``pl.read_parquet`` on a lake path. Polars materialises eagerly and is the
    real OOM hazard here; DuckDB spills.

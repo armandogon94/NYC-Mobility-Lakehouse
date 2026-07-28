@@ -2,7 +2,7 @@
 
 Drift handled here, by name:
 
-* ``lpep_pickup_datetime`` / ``lpep_dropoff_datetime`` — the ``l`` prefix, not
+* ``lpep_pickup_datetime`` / ``lpep_dropoff_datetime``: the ``l`` prefix, not
   ``tpep``. Same concept, different spelling (axis 3).
 * Green publishes **no airport fee column at all**, so ``surcharges`` sums one
   fewer component than yellow's. This is a genuine coverage difference, not a
@@ -46,11 +46,11 @@ KNOWN_COLUMNS: Final[frozenset[str]] = frozenset(
         "mta_tax",
         "tip_amount",
         "tolls_amount",
-        "ehail_fee",  # DROPPED — reason in cfg/sources.yaml
+        "ehail_fee",  # DROPPED, reason in cfg/sources.yaml
         "improvement_surcharge",
         "total_amount",
         "payment_type",
-        "trip_type",  # DROPPED — reason in cfg/sources.yaml
+        "trip_type",  # DROPPED, reason in cfg/sources.yaml
         "congestion_surcharge",
         "cbd_congestion_fee",  # 2025-01 onwards only
     }
@@ -137,7 +137,7 @@ def select_expressions(available: frozenset[str]) -> dict[str, str]:
         "surcharges": f"CAST({_surcharge_sum(available)} AS DOUBLE)",
         "cbd_congestion_fee": f"CAST({coalesced('cbd_congestion_fee', available)} AS DOUBLE)",
         "total_amount": 'CAST("total_amount" AS DOUBLE)',
-        # Null by construction — green publishes no driver payout (DQ rule 14).
+        # Null by construction: green publishes no driver payout (DQ rule 14).
         "driver_pay": "CAST(NULL AS DOUBLE)",
         "passenger_count": f"CAST({coalesced('passenger_count', available)} AS BIGINT)",
     }

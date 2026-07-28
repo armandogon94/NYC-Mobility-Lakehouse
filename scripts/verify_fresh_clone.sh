@@ -67,7 +67,7 @@ step "Asserting nothing untracked is required"
 test -f uv.lock                      || fail "uv.lock is not committed; the build is not reproducible"
 test -f .env.example                 || fail "no .env.example"
 test -f Makefile                     || fail "no Makefile"
-test -s data/sample/yellow_sample.parquet || fail "committed sample missing — the offline path cannot work"
+test -s data/sample/yellow_sample.parquet || fail "committed sample missing; the offline path cannot work"
 test -s data/sample/green_sample.parquet  || fail "committed sample missing"
 test -s data/sample/fhvhv_sample.parquet  || fail "committed sample missing"
 test -s data/sample/MANIFEST.json    || fail "committed sample has no MANIFEST.json"
@@ -175,5 +175,5 @@ echo
 if [ "$MODE" = "docker" ]; then
   echo "PASS: fresh clone reproduced the Docker quickstart and dashboard health check."
 else
-  echo "PASS (host fallback: $HOST_FALLBACK_REASON — dashboard health NOT checked)."
+  echo "PASS (host fallback: $HOST_FALLBACK_REASON; dashboard health NOT checked)."
 fi

@@ -1,4 +1,4 @@
-# PROGRESS — `26-nyc-mobility-lakehouse`
+# PROGRESS: `26-nyc-mobility-lakehouse`
 
 ## Diagram label containment repair
 
@@ -92,16 +92,16 @@ never started.
 
 | Slice | Status | Verified repository evidence |
 |---|---|---|
-| 0 — configuration and remote count | **Partial against the original VERIFY block** | Implemented in `f7f0cd2` and corrected in `e6359f1`; `SCOPE=dev` was measured, but the required `SCOPE=full` count was not run. |
-| 1 — bronze landing | **Done at the published smoke scope** | Implemented in `9e45b1e`; consecutive-rerun idempotency was repaired in `128cf36`, and the current incrementality artifact records both no-change reruns. |
-| 2 — silver contract | **Done at the published smoke scope** | Implemented in `9e45b1e`; the current forced-build artifact is from `128cf36`. |
-| 3 — DQ fact table | **Done at the published smoke scope** | Implemented in `9e45b1e`; threshold change isolated in `0613c2c`; current DQ artifact is from `128cf36`. |
-| 4 — dbt marts | **Done at the published smoke scope** | Implemented in `fd8cd8f`; dependency and path fixes are in `d789eec` and `e1980c0`; current artifact is from `128cf36`. The congestion result is descriptive because the lake has no pre-period. |
-| 5 — benchmark harness | **Done for three local backends** | Implemented in `24b875d`; raw published observations added in `c46e7f2`; `remote_httpfs` remains excluded. |
-| 6 — ablations | **Done at the published smoke scope** | Implemented in `24b875d`; the remeasured summary and generated results are in `63f5384`. |
-| 7 — Dagster orchestration | **Partial** | Wrapper modules landed in WIP commit `8694681`; no tracked Dagster backfill screenshot or completed VERIFY evidence exists. |
-| 8 — read path, reports, diagrams, full run | **Partial** | Read path/verifier in `2ee094f`; diagrams/docs in `d429605`; remediation in the five commits after `8694681`. The full run and an end-to-end fresh-clone verifier run are missing. |
-| 9 — optional NL-to-SQL | **Not started** | ADR-0008 records the deliberate decision not to add it before the lakehouse work is complete. |
+| 0: configuration and remote count | **Partial against the original VERIFY block** | Implemented in `f7f0cd2` and corrected in `e6359f1`; `SCOPE=dev` was measured, but the required `SCOPE=full` count was not run. |
+| 1: bronze landing | **Done at the published smoke scope** | Implemented in `9e45b1e`; consecutive-rerun idempotency was repaired in `128cf36`, and the current incrementality artifact records both no-change reruns. |
+| 2: silver contract | **Done at the published smoke scope** | Implemented in `9e45b1e`; the current forced-build artifact is from `128cf36`. |
+| 3: DQ fact table | **Done at the published smoke scope** | Implemented in `9e45b1e`; threshold change isolated in `0613c2c`; current DQ artifact is from `128cf36`. |
+| 4: dbt marts | **Done at the published smoke scope** | Implemented in `fd8cd8f`; dependency and path fixes are in `d789eec` and `e1980c0`; current artifact is from `128cf36`. The congestion result is descriptive because the lake has no pre-period. |
+| 5: benchmark harness | **Done for three local backends** | Implemented in `24b875d`; raw published observations added in `c46e7f2`; `remote_httpfs` remains excluded. |
+| 6: ablations | **Done at the published smoke scope** | Implemented in `24b875d`; the remeasured summary and generated results are in `63f5384`. |
+| 7: Dagster orchestration | **Partial** | Wrapper modules landed in WIP commit `8694681`; no tracked Dagster backfill screenshot or completed VERIFY evidence exists. |
+| 8: read path, reports, diagrams, full run | **Partial** | Read path/verifier in `2ee094f`; diagrams/docs in `d429605`; remediation in the five commits after `8694681`. The full run and an end-to-end fresh-clone verifier run are missing. |
+| 9: optional NL-to-SQL | **Not started** | ADR-0008 records the deliberate decision not to add it before the lakehouse work is complete. |
 
 ## 3. Commit ledger
 
@@ -194,7 +194,7 @@ no-lake-write, no-browser, and no-full-verifier constraints.
   so this repair did not independently verify a duration.
 - `reports/scale.json` lacks `run_meta.git_dirty`; its byte-identical per-scope copy
   `reports/scale_dev.json` does too. The generated report therefore labels the
-  published remote-count provenance as “working-tree state not recorded —
+  published remote-count provenance as “working-tree state not recorded;
   reproducibility unverified.”
 - The congestion-charge analysis observes June 2025 only, entirely after the charge
   took effect. It has no observed pre-period, control group, or causal estimate.

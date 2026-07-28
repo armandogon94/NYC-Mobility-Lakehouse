@@ -1,4 +1,4 @@
-"""Bronze and silver assets — @asset wrappers over the CLI's own functions.
+"""Bronze and silver assets: @asset wrappers over the CLI's own functions.
 
 Each asset calls **exactly** the function the corresponding numbered stage calls.
 There is no second implementation of landing or conforming here, and that is the
@@ -9,7 +9,7 @@ whole design: ``make all`` works with this package deleted, and
 # NOTE: no `from __future__ import annotations` in this module, deliberately.
 # Dagster validates the `context` parameter's annotation by comparing the resolved
 # CLASS, and PEP 563 string annotations make that check fail with
-# "Cannot annotate `context` parameter with type AssetExecutionContext" — which reads
+# "Cannot annotate `context` parameter with type AssetExecutionContext", which reads
 # as though the annotation were wrong when it is in fact correct but stringified.
 
 from dagster import AssetExecutionContext, MetadataValue, Output, asset

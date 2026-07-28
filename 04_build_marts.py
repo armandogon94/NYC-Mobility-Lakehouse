@@ -1,9 +1,9 @@
 #!/usr/bin/env python
-"""Stage 04 — build the dbt marts.
+"""Stage 04: build the dbt marts.
 
 A thin wrapper over ``dbt build``. It exists so the scope flag threads through
 uniformly and so the lake path is passed explicitly rather than depending on the
-caller's working directory — the most common way a "works on my machine" dbt
+caller's working directory, the most common way a "works on my machine" dbt
 project happens.
 
 Output
@@ -112,7 +112,7 @@ def main(args: argparse.Namespace) -> int:
     # only 0 package(s) installed". Found by scripts/verify_fresh_clone.sh, which is
     # precisely the class of bug that check exists to catch.
     if not (DBT_DIR / "dbt_packages").is_dir():
-        print("dbt_packages/ absent (fresh clone) — running `dbt deps` first")
+        print("dbt_packages/ absent (fresh clone); running `dbt deps` first")
         deps_code = dbt(["deps"], lake_root=ctx.lake_root, db_path=ctx.settings.db_path)
         if deps_code != 0:
             print(f"dbt deps failed with exit code {deps_code}")

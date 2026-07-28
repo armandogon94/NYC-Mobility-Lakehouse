@@ -37,7 +37,7 @@ class Settings(BaseSettings):
         Thread count for local lake scans.
     remote_threads
         Thread count for remote scans. Threads are the CloudFront rate-limit
-        dial (ADR-0003) — the validator caps this at 2.
+        dial (ADR-0003); the validator caps this at 2.
     http_sleep_s
         Minimum seconds between two remote file fetches during landing.
     max_files_per_run
@@ -82,7 +82,7 @@ class Settings(BaseSettings):
         ``.env.example`` ships ``LAKE_PATH=data/lake``, which a reader correctly
         expects to mean "``data/lake`` inside the project". Left relative, it means
         "``data/lake`` relative to whatever the current working directory happens to
-        be" — and stage 04 runs dbt with ``cwd=dbt/``, so it resolved to
+        be", and stage 04 runs dbt with ``cwd=dbt/``, so it resolved to
         ``dbt/data/lake/nyc.duckdb`` and the build failed with a bare
         ``IO Error: Cannot open file``.
 

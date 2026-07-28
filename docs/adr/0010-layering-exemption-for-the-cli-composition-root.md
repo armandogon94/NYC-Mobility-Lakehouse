@@ -1,4 +1,4 @@
-# ADR-0010 — `lakehouse/cli.py` is a composition root and is exempt from one layering rule
+# ADR-0010: `lakehouse/cli.py` is a composition root and is exempt from one layering rule
 
 **Status:** accepted · **Date:** 2026-07-25 · **Deciders:** Armando Gonzalez
 
@@ -11,7 +11,7 @@ import graph, and the assertion **failed** when it was first written.
 The offender is real: `lakehouse/cli.py` imports `ingestion.config` to build a
 `StageContext` from flags plus environment. That module exists so the seven
 numbered stages share one definition of `--scope`, `--services`, `--months`,
-`--dry-run` and `--force` — genuinely uniform flags rather than uniform by
+`--dry-run` and `--force`, genuinely uniform flags rather than uniform by
 coincidence.
 
 Three options were available.
@@ -27,9 +27,9 @@ Three options were available.
 
 Option 3. `tests/test_architecture.py` splits the invariant in two:
 
-- `test_lakehouse_never_imports_downstream` — no `lakehouse` module may import
+- `test_lakehouse_never_imports_downstream`: no `lakehouse` module may import
   `dbt`, `dashboard` or `orchestration`. **No exemptions.**
-- `test_only_the_composition_root_may_import_ingestion_from_lakehouse` — every
+- `test_only_the_composition_root_may_import_ingestion_from_lakehouse`: every
   `lakehouse` module except `cli.py` is forbidden from importing `ingestion`.
 
 The exemption is a one-element set named `_COMPOSITION_ROOTS` with a comment
@@ -39,8 +39,8 @@ quiet relaxation.
 ## Why this is honest rather than convenient
 
 A composition root depending on every layer is the *definition* of a composition
-root; that is what wiring is. The dependency being ruled out — a *storage* module
-reaching for the *network* layer — is still ruled out, and that is the failure mode
+root; that is what wiring is. The dependency being ruled out, a *storage* module
+reaching for the *network* layer, is still ruled out, and that is the failure mode
 the rule exists to prevent.
 
 What would have been dishonest is deleting the assertion, or widening it to

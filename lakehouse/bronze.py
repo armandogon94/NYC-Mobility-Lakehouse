@@ -1,8 +1,8 @@
-"""Medallion layer 1 — read access to bronze. No cleaning lives here. Ever.
+"""Medallion layer 1: read access to bronze. No cleaning lives here. Ever.
 
 Bronze is byte-faithful: whatever the city published, plus three lineage columns.
-The trips dated 2007-12 inside a 2025 file are still there, and that is the point
-— every dirtiness rate this repo publishes is measurable *because* bronze kept
+The trips dated 2007-12 inside a 2025 file are still there, and that is the point.
+Every dirtiness rate this repo publishes is measurable *because* bronze kept
 the dirt.
 
 This module never touches the network. Landing (which does) is
