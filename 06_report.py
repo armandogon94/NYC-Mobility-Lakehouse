@@ -754,8 +754,7 @@ def render_readme_block(artifacts: dict[str, Any]) -> str:
         f"make all SCOPE={lake_scope}`. This table composites separate runs, so each "
         f"contributing artifact carries its own commit: {per_row_provenance}. "
         "MacBook Pro, Apple Silicon, "
-        "10 cores (4 performance + 6 efficiency), 32 GB, host-native (not Docker; "
-        "see [ADR-0007](docs/adr/0007-benchmarks-run-on-host-not-in-docker.md)).</sub>"
+        "10 cores (4 performance + 6 efficiency), 32 GB, host-native, not Docker.</sub>"
     )
     catalogue_note = (
         "<sub>Storage note: the `gold (DuckDB catalog file)` figure is the size of the whole "
