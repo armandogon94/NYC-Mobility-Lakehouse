@@ -329,6 +329,71 @@ def test_dirty_git_sha_is_never_rendered_as_a_bare_commit():
     assert rendered == "fd8cd8f (DIRTY WORKING TREE; not reproducible from this commit)"
 
 
+def tracked_files() -> list[Path]:
+    """Return every path Git tracks, read with the NUL-separated listing."""
+    result = subprocess.run(
+        ["git", "ls-files", "-z"],  # noqa: S607 - git from PATH, fixed argv, no shell
+        cwd=REPO_ROOT,
+        capture_output=True,
+        check=True,
+    )
+    return [Path(path) for path in result.stdout.decode().split("\0") if path]
+
+
+def test_tracked_text_contains_no_em_dash():
+    """No tracked file may contain U+2014.
+
+    The em dash is the single most recognisable machine-writing tell, so it is
+    treated as a publication blocker rather than a style preference. Guarding the
+    tracked tree rather than a list of documents is deliberate: the character has
+    to be removed from the GENERATORS too, and a generator that reintroduces it
+    fails here the moment its output is committed.
+    """
+    em_dash = chr(0x2014)
+    offenders: dict[str, int] = {}
+    for relative in tracked_files():
+        try:
+            text = (REPO_ROOT / relative).read_text()
+        except UnicodeDecodeError:
+            # Binary: the committed Parquet fixtures, the PNGs, the DuckDB-adjacent
+            # blobs. There is no prose in them to police.
+            continue
+        except FileNotFoundError:
+            # git still lists a deleted path until the deletion is staged. A file
+            # that is not on disk carries no text, so there is nothing to check.
+            continue
+        count = text.count(em_dash)
+        if count:
+            offenders[str(relative)] = count
+
+    assert offenders == {}, f"tracked text contains U+2014: {offenders}"
+
+
+def test_tracked_json_contains_no_escaped_em_dash():
+    """The JSON artifacts may not smuggle the em dash past the literal check.
+
+    ``json.dump`` defaults to ``ensure_ascii=True``, so an em dash written into a
+    report artifact is stored as the six characters ``\\u2014``. A grep for the
+    glyph finds nothing, and the character reappears the moment 06_report.py
+    renders that artifact into Markdown. Both reports/findings.json and
+    reports/benchmarks/summary.json hid one this way.
+    """
+    escaped = "\\u" + "2014"
+    offenders: dict[str, int] = {}
+    for relative in tracked_files():
+        if relative.suffix not in {".json", ".jsonl"}:
+            continue
+        try:
+            text = (REPO_ROOT / relative).read_text()
+        except (UnicodeDecodeError, FileNotFoundError):
+            continue
+        count = text.count(escaped)
+        if count:
+            offenders[str(relative)] = count
+
+    assert offenders == {}, f"tracked JSON contains an escaped U+2014: {offenders}"
+
+
 def test_run_meta_records_working_tree_state(monkeypatch):
     runmeta = load_script("lakehouse/runmeta.py")
     monkeypatch.setattr(runmeta, "git_dirty", lambda: True)
