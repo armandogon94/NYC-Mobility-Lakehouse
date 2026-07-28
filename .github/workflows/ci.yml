@@ -63,10 +63,18 @@ jobs:
 
       - name: PRAGMAs are set in exactly one place (AC-4 / conflict C2)
         run: |
-          hits=$(grep -rl "memory_limit" --include='*.py' \
-                   cfg ingestion lakehouse dq bench dashboard orchestration || true)
-          echo "files mentioning memory_limit: $hits"
-          if [ "$hits" != "lakehouse/session.py" ]; then
+          # The invariant is one WRITER, not one mention (ADR-0009 C2). Grepping
+          # the bare word cannot express it: ingestion/scale.py, bench/harness.py
+          # and orchestration/ pass `memory_limit=` as a keyword argument INTO
+          # lakehouse.session, and ingestion/config.py documents the setting it
+          # carries. Six files legitimately say the word; exactly one executes the
+          # PRAGMA. Match the executable form, which is what
+          # tests/test_architecture.py::test_memory_limit_is_written_in_exactly_one_module
+          # asserts in Python.
+          writers=$(grep -rl "SET memory_limit='" --include='*.py' \
+                      cfg ingestion lakehouse dq bench dashboard orchestration || true)
+          echo "files writing the PRAGMA: $writers"
+          if [ "$writers" != "lakehouse/session.py" ]; then
             echo "::error::memory_limit must be written in lakehouse/session.py only"; exit 1
           fi
 
@@ -89,9 +97,24 @@ jobs:
       - name: Assert CI never touched the upstream host
         run: |
           # Belt-and-braces on top of the autouse socket fixture in
-          # tests/conftest.py: no CI-scoped code path may name CloudFront.
-          if grep -RIn "d37ci6vzurychx" --include='*.py' cfg tests | grep -v "scope_ci"; then
-            echo "::error::CI-scoped code path references the remote host"; exit 1
+          # tests/conftest.py, which guards Python sockets but cannot see DuckDB's
+          # httpfs client. A `--scope ci` run reads the committed fixture because
+          # cfg/scope_ci.yaml sets `source: sample`, asserted by
+          # tests/test_config.py::test_ci_scope_is_offline, so that file and the
+          # local-only layers must never name the host.
+          #
+          # tests/ is deliberately NOT grepped. Three test files name the host for
+          # legitimate offline reasons: tests/ingestion/test_urls.py and
+          # test_manifest.py build the URL as a STRING to assert the filename
+          # pattern, and tests/test_architecture.py must name it to assert its
+          # absence from lakehouse/, dq/ and dashboard/. Grepping tests/ made this
+          # step fail on its own coverage. cfg/sources.yaml is excluded for the
+          # same reason: it carries base_url for the non-CI scopes by design.
+          if grep -In "d37ci6vzurychx" cfg/scope_ci.yaml; then
+            echo "::error::cfg/scope_ci.yaml names the remote host"; exit 1
+          fi
+          if grep -RIn "d37ci6vzurychx" --include='*.py' cfg lakehouse dq dashboard; then
+            echo "::error::a CI-scoped code path references the remote host"; exit 1
           fi
 
       - name: Headline numbers are file-derived, never typed

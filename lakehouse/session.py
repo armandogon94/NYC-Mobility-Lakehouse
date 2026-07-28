@@ -1,10 +1,13 @@
 """The single place DuckDB PRAGMAs are set.
 
 AC-4 / spec conflict C2: the invariant is **one writer**, not one mention.
-``grep -rn "memory_limit" --include='*.py' ingestion lakehouse dq bench dashboard
-orchestration`` must return exactly one file: this one. ``tests/lakehouse/
-test_session.py`` mentions it too, on purpose, because an untested invariant is
-a comment.
+``grep -rl "SET memory_limit='" --include='*.py' cfg ingestion lakehouse dq bench
+dashboard orchestration`` must return exactly one file: this one. Grepping the
+bare word does not express the invariant, because callers legitimately pass
+``memory_limit=`` as a keyword argument into :func:`session` and
+``ingestion/config.py`` documents the setting it carries.
+``tests/test_architecture.py::test_memory_limit_is_written_in_exactly_one_module``
+asserts this, because an untested invariant is a comment.
 
 Two profiles exist because the two workloads have opposite constraints:
 
