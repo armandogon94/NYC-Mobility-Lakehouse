@@ -279,10 +279,10 @@ class Manifest:
             return True, "new partition, never landed"
         if existing.state not in TERMINAL:
             return True, f"previous state was {existing.state}, not VERIFIED"
-        if etag is not None and existing.etag is not None and etag != existing.etag:
+        if etag is None or existing.etag is None:
+            return True, "etag missing on one or both sides; cannot prove the file is unchanged"
+        if etag != existing.etag:
             return True, f"etag changed upstream ({existing.etag} -> {etag}): city restatement"
-        if etag is None and existing.etag is None:
-            return True, "no etag recorded on either side; cannot prove the file is unchanged"
         if not partition_exists:
             return (
                 True,

@@ -34,15 +34,19 @@ Usage
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import resource
 import subprocess
 import time
 from pathlib import Path
 
+from cfg.schema import ScopeConfig
 from lakehouse.cli import add_common_args, build_context, fmt_int
+from lakehouse.layout import missing_scope_partitions
 from lakehouse.runmeta import peak_rss_gb, run_meta, write_json
 from lakehouse.session import session
+from lakehouse.silver import scope_predicate
 
 REPO_ROOT = Path(__file__).resolve().parent
 DBT_DIR = REPO_ROOT / "dbt"
@@ -59,7 +63,13 @@ MARTS = (
 )
 
 
-def dbt(command: list[str], *, lake_root: Path, db_path: Path) -> int:
+def dbt(
+    command: list[str],
+    *,
+    lake_root: Path,
+    db_path: Path,
+    scope: ScopeConfig,
+) -> int:
     """Run a dbt command with the lake path injected.
 
     Parameters
@@ -70,6 +80,8 @@ def dbt(command: list[str], *, lake_root: Path, db_path: Path) -> int:
         Lake root, passed through as the ``lake_path`` dbt var.
     db_path
         DuckDB catalogue path, passed through ``DBT_DUCKDB_PATH``.
+    scope
+        Effective services and months, passed as validated dbt vars.
 
     Returns
     -------
@@ -77,7 +89,14 @@ def dbt(command: list[str], *, lake_root: Path, db_path: Path) -> int:
         dbt's exit code.
     """
     env = dict(os.environ, DBT_DUCKDB_PATH=str(db_path))
-    argv = ["uv", "run", "dbt", *command, "--vars", f"{{lake_path: '{lake_root}'}}"]
+    variables = json.dumps(
+        {
+            "lake_path": str(lake_root),
+            "scope_services": list(scope.services),
+            "scope_months": list(scope.months),
+        }
+    )
+    argv = ["uv", "run", "dbt", *command, "--vars", variables]
     return subprocess.run(argv, cwd=DBT_DIR, env=env, check=False).returncode  # noqa: S603
 
 
@@ -104,6 +123,14 @@ def main(args: argparse.Namespace) -> int:
         )
         return 0
 
+    missing = missing_scope_partitions(ctx.lake_root, "silver", ctx.scope)
+    if missing:
+        print(
+            f"scope is incomplete: {len(missing)} silver partition(s) are absent; "
+            "dbt refuses to publish partial marts"
+        )
+        return 1
+
     started = time.perf_counter()
 
     # `dbt deps` before `dbt build`, unconditionally when dbt_packages/ is absent.
@@ -113,15 +140,27 @@ def main(args: argparse.Namespace) -> int:
     # precisely the class of bug that check exists to catch.
     if not (DBT_DIR / "dbt_packages").is_dir():
         print("dbt_packages/ absent (fresh clone); running `dbt deps` first")
-        deps_code = dbt(["deps"], lake_root=ctx.lake_root, db_path=ctx.settings.db_path)
+        deps_code = dbt(
+            ["deps"],
+            lake_root=ctx.lake_root,
+            db_path=ctx.settings.db_path,
+            scope=ctx.scope,
+        )
         if deps_code != 0:
             print(f"dbt deps failed with exit code {deps_code}")
             return deps_code
 
-    command = ["build", "--target", target]
-    if ctx.force:
-        command.append("--full-refresh")
-    code = dbt(command, lake_root=ctx.lake_root, db_path=ctx.settings.db_path)
+    # A publication build must represent exactly the effective scope. Retaining
+    # older partitions in an incremental fact table would let a smoke report
+    # silently include rows from a prior dev run. Incrementality is measured
+    # separately by scripts/measure_incrementality.py.
+    command = ["build", "--target", target, "--full-refresh"]
+    code = dbt(
+        command,
+        lake_root=ctx.lake_root,
+        db_path=ctx.settings.db_path,
+        scope=ctx.scope,
+    )
     if code != 0:
         print(f"dbt build failed with exit code {code}")
         return code
@@ -131,6 +170,7 @@ def main(args: argparse.Namespace) -> int:
             ["docs", "generate", "--target", target],
             lake_root=ctx.lake_root,
             db_path=ctx.settings.db_path,
+            scope=ctx.scope,
         )
         if docs_code != 0:
             print(f"dbt docs generate failed with exit code {docs_code}")
@@ -148,17 +188,39 @@ def main(args: argparse.Namespace) -> int:
             result = con.execute(f"SELECT count(*) FROM gold.{mart}").fetchone()  # noqa: S608
             counts[mart] = int(result[0]) if result else 0
         silver_glob = f"{ctx.lake_root}/silver/**/*.parquet"
-        silver = con.execute("SELECT count(*) FROM read_parquet(?)", [silver_glob]).fetchone()
-        quarantined = con.execute("SELECT count(*) FROM gold.quarantine_trip").fetchone()
+        predicate_sql = scope_predicate(ctx.scope)
+        silver_sql = (
+            f"SELECT count(*) FROM read_parquet(?, hive_partitioning=true) WHERE {predicate_sql}"  # noqa: S608
+        )
+        silver = con.execute(
+            silver_sql,
+            [silver_glob],
+        ).fetchone()
+        quarantine_sql = f"SELECT count(*) FROM gold.quarantine_trip WHERE {predicate_sql}"  # noqa: S608
+        quarantined = con.execute(quarantine_sql).fetchone()
+        actual_partitions = {
+            (str(service), int(year), int(month))
+            for service, year, month in con.execute(
+                "SELECT DISTINCT service, year, month FROM gold.fct_trip"
+            ).fetchall()
+        }
 
     silver_rows = int(silver[0]) if silver else 0
     quarantine_rows = int(quarantined[0]) if quarantined else 0
     invariant_holds = counts["fct_trip"] + quarantine_rows == silver_rows
+    expected_partitions = set(ctx.scope.partitions())
+    partition_scope_holds = actual_partitions <= expected_partitions
     parent_peak_rss = peak_rss_gb(resource.RUSAGE_SELF)
     child_peak_rss = peak_rss_gb(resource.RUSAGE_CHILDREN)
 
     payload = {
-        "run_meta": run_meta(ctx.scope.name, "build_marts", dbt_target=target),
+        "run_meta": run_meta(
+            ctx.scope.name,
+            "build_marts",
+            dbt_target=target,
+            services=list(ctx.scope.services),
+            months=list(ctx.scope.months),
+        ),
         "wall_seconds": round(elapsed, 3),
         "parent_peak_rss_gb": round(parent_peak_rss, 4),
         "dbt_child_peak_rss_gb": round(child_peak_rss, 4),
@@ -166,6 +228,8 @@ def main(args: argparse.Namespace) -> int:
         "silver_rows": silver_rows,
         "quarantine_rows": quarantine_rows,
         "accounting_invariant_holds": invariant_holds,
+        "partition_scope_holds": partition_scope_holds,
+        "partitions_present": [list(value) for value in sorted(actual_partitions)],
     }
     write_json(ctx.reports_dir / "marts_build.json", payload)
 
@@ -181,10 +245,10 @@ def main(args: argparse.Namespace) -> int:
         f"{fmt_int(quarantine_rows)} == silver {fmt_int(silver_rows)} -> "
         f"{'HOLDS' if invariant_holds else 'VIOLATED'}"
     )
-    if not invariant_holds:
+    if not invariant_holds or not partition_scope_holds:
         print(
-            "A violated invariant means rows were silently lost. That is the one failure "
-            "this repo exists to make impossible."
+            "A violated accounting or scope invariant means rows were silently lost "
+            "or included from outside the effective scope."
         )
         return 1
     return 0

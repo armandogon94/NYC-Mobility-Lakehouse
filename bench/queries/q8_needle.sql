@@ -5,5 +5,5 @@ SELECT trip_id, service, pickup_ts, pu_location_id, do_location_id, total_amount
 FROM {{backend_ref}}
 WHERE total_amount > 5000
   AND trip_miles BETWEEN 0.1 AND 2.0
-ORDER BY total_amount DESC
+ORDER BY total_amount DESC, trip_id
 LIMIT 20

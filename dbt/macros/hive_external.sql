@@ -8,10 +8,26 @@
       over the hive key of the same name. Verified against DuckDB 1.5.5.
 -#}
 {% macro silver_relation() %}
-  read_parquet(
-    '{{ var("lake_path") }}/silver/**/*.parquet',
-    hive_partitioning = true,
-    union_by_name = true
+  (
+    SELECT *
+    FROM read_parquet(
+      '{{ var("lake_path") }}/silver/**/*.parquet',
+      hive_partitioning = true,
+      union_by_name = true
+    )
+    WHERE service IN (
+      {%- for service in var("scope_services") -%}
+        '{{ service }}'{% if not loop.last %}, {% endif %}
+      {%- endfor -%}
+    )
+      AND (
+        {%- for value in var("scope_months") -%}
+          (
+            CAST(year AS INTEGER) = {{ value[0:4] | int }}
+            AND CAST(month AS INTEGER) = {{ value[5:7] | int }}
+          ){% if not loop.last %} OR {% endif %}
+        {%- endfor -%}
+      )
   )
 {% endmacro %}
 

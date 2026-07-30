@@ -23,7 +23,7 @@ import structlog
 log = structlog.get_logger(__name__)
 
 _BYTE_KEYS = ("bytes_scanned", "total_bytes_read", "bytes_read")
-_ROW_KEYS = ("operator_cardinality", "cardinality", "rows_scanned")
+_ROW_SCAN_KEYS = ("operator_rows_scanned", "rows_scanned")
 
 
 def enable_profiling(con: duckdb.DuckDBPyConnection, output: Path) -> None:
@@ -77,6 +77,10 @@ def _walk(node: Any, found: dict[str, int]) -> None:
                 value = extra.get(key)
                 if isinstance(value, str) and value.isdigit():
                     found["bytes_read"] = found.get("bytes_read", 0) + int(value)
+        for key in _ROW_SCAN_KEYS:
+            value = node.get(key)
+            if isinstance(value, (int, float)) and value > 0:
+                found["rows_scanned"] = found.get("rows_scanned", 0) + int(value)
         for value in node.values():
             _walk(value, found)
     elif isinstance(node, list):
@@ -109,7 +113,12 @@ def read_profile(path: Path) -> dict[str, int | None]:
 
     found: dict[str, int] = {}
     _walk(payload, found)
-    rows = payload.get("operator_cardinality") or payload.get("cardinality")
+    rows = (
+        payload.get("cumulative_rows_scanned")
+        or found.get("rows_scanned")
+        or payload.get("operator_cardinality")
+        or payload.get("cardinality")
+    )
     return {
         "bytes_read": found.get("bytes_read"),
         "rows_scanned": int(rows) if isinstance(rows, (int, float)) else None,

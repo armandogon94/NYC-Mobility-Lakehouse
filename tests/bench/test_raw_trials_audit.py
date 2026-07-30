@@ -38,3 +38,11 @@ def test_raw_trials_audit_rejects_a_stale_digest():
 
     with pytest.raises(ValueError, match="sha256"):
         validate_summary_raw_trials(summary, repo_root=REPO_ROOT)
+
+
+def test_raw_trials_audit_rejects_a_hand_edited_cell_aggregate():
+    summary = json.loads(SUMMARY.read_text(encoding="utf-8"))
+    summary["cells"][0]["p50"] = 999999.0
+
+    with pytest.raises(ValueError, match="p50 differs from raw trials"):
+        validate_summary_raw_trials(summary, repo_root=REPO_ROOT)

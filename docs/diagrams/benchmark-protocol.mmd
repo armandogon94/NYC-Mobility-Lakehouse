@@ -6,19 +6,18 @@ sequenceDiagram
     participant C as OS cache
     participant J as JSONL
     H->>P: open cold connection
-    Note over H,P: one connection per cold trial
-    P->>D: warmup query 1 of 2
+    Note over H,P: fresh connection per cold trial
+    P->>D: execute configured warmups
     D-->>C: read pages
     D-->>P: discard warmup result
-    P->>D: repeat warmup once
-    Note over P,D: 2 warmups are discarded
-    P->>D: run 7 measured repeats
+    Note over P,D: warmup results are discarded
+    P->>D: run configured measured repeats
     D-->>P: wall_ms and rows_out
     P->>P: update cumulative process RSS
     Note over P: RUSAGE_SELF<br/>ru_maxrss
-    P->>J: append trial, never overwrite
+    P->>J: append to run-specific trial log
     H->>D: profile bytes_read separately
-    J->>H: p50, p95, bootstrap 95% CI
+    J->>H: quantiles and bootstrap interval
     H->>H: classify WIN, NULL, or REGRESSION
     Note over H,J: verdict uses CI relative to zero
     Note over C: OS cache is not<br/>purged by default

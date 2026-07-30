@@ -14,9 +14,11 @@ import json
 import re
 import urllib.request
 
+import pytest
+
 from cfg.schema import load_scope, load_sources
 from ingestion import scale as scale_module
-from ingestion.scale import measure_scope, write_scale
+from ingestion.scale import IncompleteMeasurementError, measure_scope, write_scale
 
 SAMPLE_ROWS_PER_SERVICE = 1000
 
@@ -93,12 +95,9 @@ def test_the_sample_payload_points_at_the_fixture_not_at_cloudfront(sample_dir):
     assert payload["source_bytes"] == 0
 
 
-def test_a_missing_fixture_counts_as_zero_rather_than_crashing(tmp_path):
-    payload = measure_scope(_ci_scope(), load_sources(), sample_dir=tmp_path)
-
-    assert payload["total_rows"] == 0
-    assert payload["files_measured"] == 0
-    assert payload["files_requested"] == 3
+def test_a_missing_fixture_refuses_to_publish_an_incomplete_count(tmp_path):
+    with pytest.raises(IncompleteMeasurementError, match="missing sample"):
+        measure_scope(_ci_scope(), load_sources(), sample_dir=tmp_path)
 
 
 def test_the_payload_records_the_scope_it_measured(sample_dir):
@@ -134,7 +133,7 @@ def test_the_remote_path_records_the_etag_of_every_file_it_counted(monkeypatch, 
     assert payload["source_bytes"] == 3 * 1024
 
 
-def test_a_file_the_probe_could_not_see_is_reported_with_zero_rows(monkeypatch, tmp_path):
+def test_a_file_the_probe_could_not_see_refuses_to_publish_a_partial_total(monkeypatch, tmp_path):
     scope = _remote_scope()
     statuses = iter([200, 403, 200])
     monkeypatch.setattr(
@@ -145,13 +144,30 @@ def test_a_file_the_probe_could_not_see_is_reported_with_zero_rows(monkeypatch, 
     fake = _FakeSession(rows_per_file=100)
     monkeypatch.setattr(scale_module, "session", fake)
 
-    payload = measure_scope(scope, load_sources(), sample_dir=tmp_path)
+    with pytest.raises(IncompleteMeasurementError, match="probe failed"):
+        measure_scope(scope, load_sources(), sample_dir=tmp_path)
 
-    rows = [p["rows"] for p in payload["partitions"]]
-    assert rows == [100, 0, 100], "the unavailable file is reported, not silently dropped"
-    assert payload["files_measured"] == 2
-    assert payload["files_requested"] == 3
-    assert all("green_tripdata" not in q for q in fake.queries), "it is not counted either"
+    assert fake.queries == [], "no partial count should run after an incomplete probe"
+
+
+def test_a_remote_count_missing_one_requested_url_refuses_to_publish(monkeypatch, tmp_path):
+    scope = _remote_scope()
+    monkeypatch.setattr(
+        urllib.request,
+        "urlopen",
+        lambda request, timeout=None: _FakeHeadResponse(200, {"Content-Length": "8"}),
+    )
+    fake = _FakeSession(rows_per_file=100)
+    original_fetchall = fake.fetchall
+
+    def incomplete_fetchall() -> list[tuple[str, int]]:
+        return original_fetchall()[:-1]
+
+    fake.fetchall = incomplete_fetchall  # type: ignore[method-assign]
+    monkeypatch.setattr(scale_module, "session", fake)
+
+    with pytest.raises(IncompleteMeasurementError, match="row count missing"):
+        measure_scope(scope, load_sources(), sample_dir=tmp_path)
 
 
 def test_skipping_the_probe_is_recorded_in_the_artifact(monkeypatch, tmp_path):

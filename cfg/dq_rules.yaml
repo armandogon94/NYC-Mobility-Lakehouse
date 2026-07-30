@@ -74,14 +74,18 @@ rules:
     origin: spec-mandated
 
   - rule_id: pu_location_id_in_zone_dim
-    description: Pickup zone id resolves against the 265-row TLC zone dimension.
+    description: >-
+      Pickup zone id is within the documented numeric range 1 through 265.
+      This does not perform a dimension lookup or prove referential membership.
     severity: error
     services: [yellow, green, fhvhv]
     threshold: 0.01
     origin: brief-proposed
 
   - rule_id: do_location_id_in_zone_dim
-    description: Dropoff zone id resolves against the 265-row TLC zone dimension.
+    description: >-
+      Dropoff zone id is within the documented numeric range 1 through 265.
+      This does not perform a dimension lookup or prove referential membership.
     severity: error
     services: [yellow, green, fhvhv]
     threshold: 0.01
@@ -120,11 +124,10 @@ rules:
 
   - rule_id: trip_id_unique_within_partition
     description: >-
-      The natural-key surrogate (service, pickup_ts, dropoff_ts, pu, do,
-      trip_miles, total_amount) is unique inside a partition. Because trip_id is
-      a hash of the natural key and NOT a row number, a failure here is a real
-      duplicate trip record in the upstream file, not an artefact of ingestion.
-      Evaluated at partition grain.
+      The surrogate fingerprint over every unified non-trip_id field is unique
+      inside a partition. Because trip_id is a content hash and NOT a row
+      number, a failure here is repeated conformed content, not proof of a
+      publisher-assigned duplicate identifier. Evaluated at partition grain.
     severity: error
     services: [yellow, green, fhvhv]
     threshold: 0.02

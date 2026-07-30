@@ -1,11 +1,10 @@
 """Measure the scope's row count remotely and write ``reports/scale.json``.
 
-This module is the reason the repo can claim a headline number honestly. It
-never downloads a file: DuckDB's Parquet reader answers ``count(*)`` from the
-file footer, so counting a month costs a few range requests rather than half a
-gigabyte. The measured total, the per-partition breakdown, the etag set and the
-git SHA all land in one JSON artifact, and ``06_report.py`` renders the README
-from that artifact and nothing else.
+This module is the reason the repo can claim a headline number honestly.
+DuckDB's Parquet reader answers ``count(*)`` from footer metadata, so counting a
+month transfers a few HTTP ranges without persisting a complete source file.
+The measured total, per-partition breakdown, etag set, and git SHA land in one
+JSON artifact, and ``06_report.py`` renders the README from that artifact.
 
 **No other module in this repo may claim a row count.**
 """
@@ -26,6 +25,10 @@ from lakehouse.runmeta import peak_rss_gb, run_meta, write_json
 from lakehouse.session import session
 
 log = structlog.get_logger(__name__)
+
+
+class IncompleteMeasurementError(RuntimeError):
+    """Raised when any requested partition lacks independent count evidence."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,14 +89,21 @@ def _count_partition_local(sample_dir: Path, service: str) -> int:
     Returns
     -------
     int
-        Row count, or 0 if the fixture is missing.
+        Row count.
+
+    Raises
+    ------
+    IncompleteMeasurementError
+        If the committed sample file is absent or cannot return a count.
     """
     path = sample_dir / f"{service}_sample.parquet"
     if not path.exists():
-        return 0
+        raise IncompleteMeasurementError(f"missing sample partition: {path}")
     with session(None, profile="local", threads=2) as con:
         result = con.execute("SELECT count(*) FROM read_parquet(?)", [str(path)]).fetchone()
-    return int(result[0]) if result else 0
+    if result is None:
+        raise IncompleteMeasurementError(f"row count missing for sample partition: {path}")
+    return int(result[0])
 
 
 def measure_scope(
@@ -151,7 +161,9 @@ def measure_scope(
             probes = {r.url: r for r in results}
             missing = [r.url for r in results if not r.ok]
             if missing:
-                log.warning("probe_reported_unavailable", count=len(missing), urls=missing[:5])
+                raise IncompleteMeasurementError(
+                    "probe failed for requested partition(s): " + ", ".join(missing)
+                )
 
         by_service: dict[str, list[str]] = {}
         for service, _year, _month, url in triples:
@@ -168,13 +180,15 @@ def measure_scope(
 
         for service, year, month, url in triples:
             result = probes.get(url)
+            if url not in per_url:
+                raise IncompleteMeasurementError(f"row count missing for requested URL: {url}")
             counts.append(
                 PartitionCount(
                     service=service,
                     year=year,
                     month=month,
                     url=url,
-                    rows=per_url.get(url, 0),
+                    rows=per_url[url],
                     content_length=result.content_length if result else None,
                     etag=result.etag if result else None,
                 )
@@ -185,7 +199,12 @@ def measure_scope(
     per_service = {
         service: sum(c.rows for c in counts if c.service == service) for service in scope.services
     }
-    source_bytes = sum(c.content_length or 0 for c in counts)
+    if scope.source == "sample":
+        source_bytes: int | None = 0
+    elif counts and all(c.content_length is not None for c in counts):
+        source_bytes = sum(int(c.content_length) for c in counts if c.content_length is not None)
+    else:
+        source_bytes = None
 
     payload: dict[str, Any] = {
         "run_meta": run_meta(
@@ -194,6 +213,8 @@ def measure_scope(
             probe=probe,
             remote_threads=scope.remote_threads,
             memory_limit=memory_limit,
+            services=list(scope.services),
+            months=list(scope.months),
         ),
         "scope": {
             "name": scope.name,
@@ -205,8 +226,9 @@ def measure_scope(
         },
         "total_rows": total,
         "rows_by_service": per_service,
-        "files_measured": sum(1 for c in counts if c.rows > 0),
+        "files_measured": len(counts),
         "files_requested": len(counts),
+        "measurement_complete": len(counts) == len(triples),
         "source_bytes": source_bytes,
         "wall_seconds": round(elapsed, 3),
         "peak_rss_gb": round(peak_rss_gb(), 4),
@@ -245,6 +267,12 @@ def write_scale(payload: dict[str, Any], reports_dir: Path) -> tuple[Path, Path]
     tuple of (pathlib.Path, pathlib.Path)
         The canonical path and the per-scope path.
     """
+    if payload.get("measurement_complete") is not True:
+        raise IncompleteMeasurementError("refusing to publish an incomplete scale measurement")
+    if payload.get("files_measured") != payload.get("files_requested"):
+        raise IncompleteMeasurementError(
+            "refusing to publish scale: measured and requested file counts differ"
+        )
     scope_name = str(payload["scope"]["name"])
     canonical = write_json(reports_dir / "scale.json", payload)
     per_scope = write_json(reports_dir / f"scale_{scope_name}.json", payload)

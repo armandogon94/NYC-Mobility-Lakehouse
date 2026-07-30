@@ -30,7 +30,7 @@ import time
 from dataclasses import asdict
 
 from lakehouse.cli import add_common_args, build_context, fmt_int
-from lakehouse.layout import layer_bytes, partition_file
+from lakehouse.layout import missing_scope_partitions, partition_file, scope_layer_bytes
 from lakehouse.runmeta import peak_rss_gb, run_meta, write_json
 from lakehouse.session import session
 from lakehouse.silver import build_partition
@@ -57,7 +57,8 @@ def main(args: argparse.Namespace) -> int:
         for service, year, month in ctx.scope.partitions()
         if partition_file(ctx.lake_root, "bronze", service, year, month).exists()
     ]
-    missing = len(ctx.scope.partitions()) - len(pending)
+    missing_keys = missing_scope_partitions(ctx.lake_root, "bronze", ctx.scope)
+    missing = len(missing_keys)
 
     if ctx.dry_run:
         print(f"[dry-run] would conform {len(pending)} partition(s); {missing} not yet landed")
@@ -65,8 +66,13 @@ def main(args: argparse.Namespace) -> int:
             print(f"  {service} {year}-{month:02d}")
         return 0
 
-    if not pending:
-        print("no bronze partitions found for this scope; run `make ingest SCOPE=...` first")
+    if missing:
+        print(
+            f"scope is incomplete: {missing} bronze partition(s) are absent; "
+            "run `make ingest SCOPE=...` until every configured partition is VERIFIED"
+        )
+        for service, year, month in missing_keys:
+            print(f"  missing {service} {year}-{month:02d}")
         return 1
 
     results = []
@@ -93,13 +99,18 @@ def main(args: argparse.Namespace) -> int:
     built = [r for r in results if not r.skipped]
 
     payload = {
-        "run_meta": run_meta(ctx.scope.name, "build_silver"),
+        "run_meta": run_meta(
+            ctx.scope.name,
+            "build_silver",
+            services=list(ctx.scope.services),
+            months=list(ctx.scope.months),
+        ),
         "partitions_considered": len(pending),
         "partitions_built": len(built),
         "partitions_skipped": len(results) - len(built),
         "partitions_not_landed": missing,
         "rows_out": rows_out,
-        "silver_bytes": layer_bytes(ctx.lake_root, "silver"),
+        "silver_bytes": scope_layer_bytes(ctx.lake_root, "silver", ctx.scope),
         "wall_seconds": round(elapsed, 3),
         "peak_rss_gb": round(peak_rss_gb(), 4),
         "results": [asdict(r) for r in results],
@@ -112,8 +123,6 @@ def main(args: argparse.Namespace) -> int:
         f"{payload['silver_bytes'] / 1024**3:.2f} GB on disk, "
         f"{elapsed:.1f} s, peak RSS {payload['peak_rss_gb']:.2f} GB"
     )
-    if missing:
-        print(f"note: {missing} partition(s) in this scope have not been landed yet")
     return 0
 
 

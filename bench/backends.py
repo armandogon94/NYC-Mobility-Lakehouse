@@ -39,7 +39,8 @@ import structlog
 
 from cfg.schema import ScopeConfig, SourcesConfig
 from ingestion.urls import scope_urls
-from lakehouse.layout import layer_bytes, layer_glob
+from lakehouse.layout import partition_file
+from lakehouse.silver import scope_predicate
 
 log = structlog.get_logger(__name__)
 
@@ -81,13 +82,15 @@ class Backend:
     notes: str = ""
 
 
-def hive_relation(lake_root: Path) -> str:
+def hive_relation(lake_root: Path, scope: ScopeConfig) -> str:
     """Build the SQL fragment for the hive-partitioned lake.
 
     Parameters
     ----------
     lake_root
         Lake root.
+    scope
+        Effective service and month boundary.
 
     Returns
     -------
@@ -97,10 +100,11 @@ def hive_relation(lake_root: Path) -> str:
     # Local globs are fine: the gotcha-G2 prohibition is specific to HTTPS, where
     # CloudFront exposes no LIST operation. The path comes from lakehouse.layout,
     # not from user input.
-    glob = layer_glob(lake_root, "silver")
+    glob = str(lake_root / "silver" / "**" / "*.parquet")
     return (
         "(SELECT * REPLACE (CAST(year AS INTEGER) AS year, CAST(month AS INTEGER) AS month) "
-        f"FROM read_parquet('{glob}', hive_partitioning=true, union_by_name=true))"
+        f"FROM read_parquet('{glob}', hive_partitioning=true, union_by_name=true) "
+        f"WHERE {scope_predicate(scope)})"
     )
 
 
@@ -145,44 +149,15 @@ def remote_relation(scope: ScopeConfig, sources: SourcesConfig) -> str:
 
     known = {"yellow": yellow, "green": green, "fhvhv": fhvhv}
     blocks: list[str] = []
-    for service in scope.services:
-        urls = [u for s, _y, _m, u in scope_urls(sources, scope) if s == service]
-        if not urls:
-            continue
-        url_list = ", ".join(f"'{u}'" for u in urls)
-        source = f"read_parquet([{url_list}], union_by_name=true)"
+    for service, year, month, url in scope_urls(sources, scope):
+        source = f"read_parquet('{url}', union_by_name=true)"
         columns = frozenset(known[service].KNOWN_COLUMNS)
         inner = conform_sql(service, columns, source)
-        blocks.append(f"SELECT *, {_year_month_literals(scope)} FROM ({inner})")
+        blocks.append(f"SELECT *, {year} AS year, {month} AS month FROM ({inner})")
     return "(" + "\nUNION ALL\n".join(blocks) + ")"
 
 
-def _year_month_literals(scope: ScopeConfig) -> str:
-    """Attach year/month columns to a remote read so predicates on them parse.
-
-    Parameters
-    ----------
-    scope
-        Validated scope config. Single-month scopes get literals; wider scopes
-        derive the columns from the pickup timestamp.
-
-    Returns
-    -------
-    str
-        Two projected columns named ``year`` and ``month``.
-    """
-    if len(scope.months) == 1:
-        year, month = scope.months[0].split("-")
-        return f"{int(year)} AS year, {int(month)} AS month"
-    return (
-        "CAST(extract('year' FROM pickup_ts) AS INTEGER) AS year, "
-        "CAST(extract('month' FROM pickup_ts) AS INTEGER) AS month"
-    )
-
-
-def materialise_flat(
-    con: duckdb.DuckDBPyConnection, lake_root: Path, *, force: bool = False
-) -> int:
+def materialise_flat(con: duckdb.DuckDBPyConnection, lake_root: Path, scope: ScopeConfig) -> int:
     """Write the flat, unpartitioned copy of silver.
 
     Parameters
@@ -191,8 +166,10 @@ def materialise_flat(
         Open DuckDB connection.
     lake_root
         Lake root.
-    force
-        Rewrite even if the directory already has files.
+    scope
+        Effective service and month boundary. One output file is written per
+        source partition so A1 changes directory layout without collapsing file
+        count or partition boundaries.
 
     Returns
     -------
@@ -201,23 +178,22 @@ def materialise_flat(
     """
     target = lake_root / FLAT_DIRNAME
     target.mkdir(parents=True, exist_ok=True)
-    existing = sorted(target.glob("*.parquet"))
-    if existing and not force:
-        return sum(p.stat().st_size for p in existing)
-    for path in existing:
+    for path in sorted(target.glob("*.parquet")):
         path.unlink()
-    out = target / "part-0.parquet"
-    con.execute(
-        f"COPY (SELECT * FROM {hive_relation(lake_root)}) TO '{out}' "
-        "(FORMAT parquet, COMPRESSION zstd, COMPRESSION_LEVEL 3, ROW_GROUP_SIZE 1000000)"
-    )
-    log.info("flat_copy_written", path=str(out), mib=round(out.stat().st_size / 1024**2, 1))
-    return out.stat().st_size
+    for service, year, month in scope.partitions():
+        out = target / f"{service}_{year}_{month:02d}.parquet"
+        con.execute(
+            f"COPY (SELECT * FROM {hive_relation(lake_root, scope)} "
+            f"WHERE service = '{service}' AND year = {year} AND month = {month}) "
+            f"TO '{out}' "
+            "(FORMAT parquet, COMPRESSION zstd, COMPRESSION_LEVEL 3, ROW_GROUP_SIZE 1000000)"
+        )
+    total = sum(path.stat().st_size for path in target.glob("*.parquet"))
+    log.info("flat_copy_written", path=str(target), files=scope.n_files, bytes=total)
+    return total
 
 
-def materialise_native(
-    con: duckdb.DuckDBPyConnection, lake_root: Path, *, force: bool = False
-) -> None:
+def materialise_native(con: duckdb.DuckDBPyConnection, lake_root: Path, scope: ScopeConfig) -> None:
     """Materialise silver into a DuckDB table.
 
     Parameters
@@ -226,16 +202,11 @@ def materialise_native(
         Open DuckDB connection on the catalogue.
     lake_root
         Lake root.
-    force
-        Recreate even if the table exists.
+    scope
+        Effective service and month boundary.
     """
-    exists = con.execute(
-        "SELECT count(*) FROM duckdb_tables() WHERE table_name = ?", [NATIVE_TABLE]
-    ).fetchone()
-    if exists and int(exists[0]) > 0 and not force:
-        return
     con.execute(f"DROP TABLE IF EXISTS {NATIVE_TABLE}")
-    con.execute(f"CREATE TABLE {NATIVE_TABLE} AS SELECT * FROM {hive_relation(lake_root)}")
+    con.execute(f"CREATE TABLE {NATIVE_TABLE} AS SELECT * FROM {hive_relation(lake_root, scope)}")
     log.info("native_table_created", table=NATIVE_TABLE)
 
 
@@ -284,10 +255,14 @@ def build_backends(
         ),
         "local_parquet_hive": Backend(
             name="local_parquet_hive",
-            relation=hive_relation(lake_root),
+            relation=hive_relation(lake_root, scope),
             profile="local",
             threads=scope.local_threads,
-            on_disk_bytes=layer_bytes(lake_root, "silver"),
+            on_disk_bytes=sum(
+                partition_file(lake_root, "silver", service, year, month).stat().st_size
+                for service, year, month in scope.partitions()
+                if partition_file(lake_root, "silver", service, year, month).is_file()
+            ),
             touches_network=False,
             notes="partition keys readable from the path, so predicates on them prune files",
         ),

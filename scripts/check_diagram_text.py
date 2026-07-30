@@ -307,7 +307,8 @@ def main(argv: list[str]) -> int:
             for p in problems:
                 print("        " + p)
             failed += bool(problems)
-    print(f"\n{'FAILED' if failed else 'OK'}: {failed} diagram(s) with text outside their box")
+    status = "FAILED" if failed else "OK"
+    print(f"\n{status}: {failed} diagram(s) failed rendering or label containment")
     return 1 if failed else 0
 
 

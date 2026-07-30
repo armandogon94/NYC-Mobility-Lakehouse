@@ -37,6 +37,7 @@ from cfg.schema import load_dq
 from dq.engine import evaluate_scope
 from dq.report import render_markdown, scorecard_rows, write_report
 from lakehouse.cli import add_common_args, build_context, fmt_int
+from lakehouse.layout import missing_scope_partitions
 from lakehouse.runmeta import peak_rss_gb, run_meta, write_json
 from lakehouse.session import session
 
@@ -73,6 +74,14 @@ def main(args: argparse.Namespace) -> int:
             )
         return 0
 
+    missing = missing_scope_partitions(ctx.lake_root, "silver", ctx.scope)
+    if missing:
+        print(
+            f"scope is incomplete: {len(missing)} silver partition(s) are absent; "
+            "DQ refuses to publish a partial scorecard"
+        )
+        return 1
+
     with session(
         ctx.settings.db_path,
         profile="local",
@@ -94,7 +103,13 @@ def main(args: argparse.Namespace) -> int:
         return 1
 
     payload = {
-        "run_meta": run_meta(ctx.scope.name, "data_quality", run_id=summary["run_id"]),
+        "run_meta": run_meta(
+            ctx.scope.name,
+            "data_quality",
+            run_id=summary["run_id"],
+            services=list(ctx.scope.services),
+            months=list(ctx.scope.months),
+        ),
         "peak_rss_gb": round(peak_rss_gb(), 4),
         **{k: v for k, v in summary.items() if k != "facts"},
         "facts": summary["facts"],

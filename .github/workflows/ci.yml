@@ -61,6 +61,9 @@ jobs:
             --cov=ingestion --cov=lakehouse --cov=dq --cov=bench \
             --cov-report=term-missing --cov-fail-under=70
 
+      - name: Secret scan against the reviewed baseline
+        run: uv run detect-secrets scan --baseline .secrets.baseline
+
       - name: PRAGMAs are set in exactly one place (AC-4 / conflict C2)
         run: |
           # The invariant is one WRITER, not one mention (ADR-0009 C2). Grepping
@@ -92,7 +95,8 @@ jobs:
           DBT_TARGET: ci
         run: |
           uv run dbt deps
-          uv run dbt build --target ci
+          uv run dbt build --target ci --vars \
+            '{"lake_path":"../data/lake","scope_services":["yellow","green","fhvhv"],"scope_months":["2025-06"]}'
 
       - name: Assert CI never touched the upstream host
         run: |

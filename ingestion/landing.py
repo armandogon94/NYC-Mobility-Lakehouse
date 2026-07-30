@@ -160,6 +160,7 @@ def land_partition(
     year: int,
     month: int,
     source_sql: str,
+    expected_rows: int,
 ) -> tuple[int, int]:
     """Materialise one partition into bronze, publishing it atomically.
 
@@ -173,6 +174,9 @@ def land_partition(
         Partition key.
     source_sql
         SELECT producing the rows plus the three lineage columns.
+    expected_rows
+        Independently counted source rows. The temporary output must match this
+        value before it can replace the published partition.
 
     Returns
     -------
@@ -188,7 +192,14 @@ def land_partition(
     try:
         con.execute(f"COPY ({source_sql}) TO '{tmp}' ({BRONZE_COPY_OPTIONS})")
         result = con.execute("SELECT count(*) FROM read_parquet(?)", [str(tmp)]).fetchone()
-        rows = int(result[0]) if result else 0
+        if result is None:
+            raise RuntimeError(f"{service} {year}-{month:02d}: landed file returned no row count")
+        rows = int(result[0])
+        if rows != expected_rows:
+            raise RuntimeError(
+                f"{service} {year}-{month:02d}: expected {expected_rows} rows from the "
+                f"source, but the temporary bronze file contains {rows}"
+            )
         size = tmp.stat().st_size
         os.replace(tmp, final)  # atomic publish; no torn file is ever observable
     except BaseException:
@@ -259,30 +270,41 @@ def land_scope(
         url = build_url(sources, service, year, month)
         etag: str | None = None
         content_length: int | None = None
+        existing = manifest.get(service, year, month)
 
         if scope.source == "remote":
             probe = head(url)
             if not probe.ok:
                 verdict_reason = probe.error or f"HTTP {probe.status}"
+                bronze_exists = partition_file(lake_root, "bronze", service, year, month).is_file()
+                preserve_terminal = (
+                    existing is not None
+                    and existing.state in {State.VERIFIED, State.SKIPPED_UNCHANGED}
+                    and bronze_exists
+                )
                 if probe.status == 403:
                     rate_limited = True
                     log.warning("waf_penalty_box", url=url, reason=verdict_reason)
-                    manifest.upsert(
-                        _failed_row(
-                            manifest, service, year, month, url, verdict_reason, run_id, sha
-                        ),
-                        validate=False,
-                    )
+                    if not preserve_terminal:
+                        manifest.upsert(
+                            _failed_row(
+                                manifest, service, year, month, url, verdict_reason, run_id, sha
+                            ),
+                            validate=False,
+                        )
                     results.append(
                         LandingResult(
                             service, year, month, State.FAILED, 0, 0, error=verdict_reason
                         )
                     )
                     break
-                manifest.upsert(
-                    _failed_row(manifest, service, year, month, url, verdict_reason, run_id, sha),
-                    validate=False,
-                )
+                if not preserve_terminal:
+                    manifest.upsert(
+                        _failed_row(
+                            manifest, service, year, month, url, verdict_reason, run_id, sha
+                        ),
+                        validate=False,
+                    )
                 results.append(
                     LandingResult(service, year, month, State.FAILED, 0, 0, error=verdict_reason)
                 )
@@ -291,7 +313,6 @@ def land_scope(
         else:
             etag = "committed-sample"
 
-        existing = manifest.get(service, year, month)
         if existing is None:
             manifest.upsert(
                 ManifestRow(
@@ -366,15 +387,33 @@ def land_scope(
         )
 
         try:
-            rows, size = with_retries(
-                lambda: land_partition(
+
+            def count_and_land(
+                source_sql_to_land: str = source_sql,
+                service_to_land: str = service,
+                year_to_land: int = year,
+                month_to_land: int = month,
+            ) -> tuple[int, int]:
+                expected = con.execute(
+                    f"SELECT count(*) FROM ({source_sql_to_land})"  # noqa: S608
+                ).fetchone()
+                if expected is None:
+                    raise RuntimeError(
+                        f"{service_to_land} {year_to_land}-{month_to_land:02d}: "
+                        "source returned no expected row count"
+                    )
+                return land_partition(
                     con,
                     lake_root,
-                    service=service,  # noqa: B023, consumed before the next iteration
-                    year=year,  # noqa: B023
-                    month=month,  # noqa: B023
-                    source_sql=source_sql,  # noqa: B023
-                ),
+                    service=service_to_land,
+                    year=year_to_land,
+                    month=month_to_land,
+                    source_sql=source_sql_to_land,
+                    expected_rows=int(expected[0]),
+                )
+
+            rows, size = with_retries(
+                count_and_land,
                 max_attempts=max_attempts,
                 sleep=sleep,
                 label=f"land {service} {year}-{month:02d}",

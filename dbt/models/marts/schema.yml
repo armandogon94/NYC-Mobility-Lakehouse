@@ -9,13 +9,17 @@ models:
       and the DQ fact table share one definition of the quarantine boundary.
     columns:
       - name: trip_id
-        description: md5 of the natural key. Deterministic across re-runs; NOT a row number.
+        description: >-
+          Deterministic content fingerprint over every unified field except
+          trip_id. It is not a row number.
         tests: [not_null]
       - name: service
         description: yellow | green | fhvhv.
         tests:
           - not_null
-          - accepted_values: {values: ["yellow", "green", "fhvhv"]}
+          - accepted_values:
+              arguments:
+                values: ["yellow", "green", "fhvhv"]
       - name: pickup_ts
         description: Trip start. NULL rows are quarantined upstream, so this is non-null here.
         tests: [not_null]
@@ -23,12 +27,18 @@ models:
         description: TLC pickup zone, 1-265.
         tests:
           - not_null
-          - relationships: {to: ref('stg_zones'), field: location_id}
+          - relationships:
+              arguments:
+                to: ref('stg_zones')
+                field: location_id
       - name: do_location_id
         description: TLC dropoff zone, 1-265.
         tests:
           - not_null
-          - relationships: {to: ref('stg_zones'), field: location_id}
+          - relationships:
+              arguments:
+                to: ref('stg_zones')
+                field: location_id
       - name: year
         description: Hive partition year, cast from the directory name.
         tests: [not_null]
@@ -54,7 +64,11 @@ models:
       - name: hour_of_week
         description: dow*24 + hour, 0-167.
         tests:
-          - dbt_utils.accepted_range: {min_value: 0, max_value: 167, inclusive: true}
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 167
+                inclusive: true
 
   - name: int_trip_economics
     description: Per-trip unit economics. Every ratio guards its denominator with nullif().
@@ -85,32 +99,38 @@ models:
     description: >-
       One row per trip. Incremental with delete+insert keyed on the PARTITION, not
       merge on trip_id: merging would collapse genuine duplicate trip records and
-      make DQ rule 13 unfalsifiable.
+      make the duplicate-record DQ rule unfalsifiable.
     columns:
       - name: trip_id
         tests: [not_null]
       - name: partition_key
         description: >-
           service-YYYY-MM. Exists so the incremental DELETE is a single-column mark
-          join; a composite unique_key made dbt-duckdb emit a row-wise tuple IN that
-          did not complete in 15 minutes at 24M rows.
+          join; this avoids the row-wise tuple membership query emitted for a
+          composite unique key.
         tests: [not_null]
       - name: service
         tests:
           - not_null
-          - accepted_values: {values: ["yellow", "green", "fhvhv"]}
+          - accepted_values:
+              arguments:
+                values: ["yellow", "green", "fhvhv"]
       - name: total_amount
         description: Total charged in USD. Published for yellow/green, DERIVED for fhvhv.
       - name: driver_pay
         description: >-
           fhvhv only. NULL by construction for yellow and green, which publish no
-          such column; DQ rule 14 asserts the conform layer never invents a value.
+          such column; the conform-layer validation rejects invented values.
       - name: pu_location_id
         tests:
-          - relationships: {to: ref('dim_zone'), field: location_id}
+          - relationships:
+              arguments:
+                to: ref('dim_zone')
+                field: location_id
     tests:
       - dbt_utils.expression_is_true:
-          expression: "trip_seconds > 0"
+          arguments:
+            expression: "trip_seconds > 0"
           config: {severity: warn}
 
   - name: mart_zone_hour_demand
@@ -119,10 +139,17 @@ models:
       - name: trips
         tests:
           - not_null
-          - dbt_utils.accepted_range: {min_value: 1, inclusive: true}
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+                inclusive: true
       - name: hour_of_week
         tests:
-          - dbt_utils.accepted_range: {min_value: 0, max_value: 167, inclusive: true}
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 167
+                inclusive: true
 
   - name: mart_od_matrix
     description: "Business question 1b: origin -> destination flows by hour bucket."
@@ -130,14 +157,15 @@ models:
       - name: hour_bucket
         tests:
           - accepted_values:
-              values: ["am_peak", "midday", "pm_peak", "evening", "overnight"]
+              arguments:
+                values: ["am_peak", "midday", "pm_peak", "evening", "overnight"]
 
   - name: mart_congestion_pricing_impact
     description: >-
-      Business question 2, the headline mart. DESCRIPTIVE pre/post differences
-      around 2025-01-05. No control group, no seasonality adjustment; this is NOT
-      a causal estimate, and the `caveat` column carries that statement with the
-      data so a consumer who never reads the README still cannot mistake it.
+      Business question 2, the headline mart. DESCRIPTIVE summaries grouped around
+      2025-01-05. A scope can contain only one group. No control group and no
+      seasonality adjustment exist; this is not a causal estimate. The `caveat`
+      column carries that statement with the data.
     columns:
       - name: caveat
         description: Travels with the data. Its absence fails tests/assert_no_causal_column_naming.sql.
@@ -151,7 +179,11 @@ models:
       - name: trip_share
         tests:
           - not_null
-          - dbt_utils.accepted_range: {min_value: 0, max_value: 1, inclusive: true}
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 1
+                inclusive: true
 
   - name: mart_driver_economics
     description: >-
@@ -161,7 +193,13 @@ models:
     columns:
       - name: service
         tests:
-          - accepted_values: {values: ["fhvhv"]}
+          - accepted_values:
+              arguments:
+                values: ["fhvhv"]
       - name: driver_pay_share
         tests:
-          - dbt_utils.accepted_range: {min_value: 0, max_value: 2, inclusive: true}
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 2
+                inclusive: true

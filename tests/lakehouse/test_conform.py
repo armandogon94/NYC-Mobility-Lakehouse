@@ -184,6 +184,12 @@ def test_trip_id_is_not_a_row_number():
     assert expression.startswith("md5(")
 
 
+def test_trip_id_fingerprints_every_unified_business_field():
+    expected = set(unified.UNIFIED_COLUMN_NAMES) - {"trip_id"}
+
+    assert set(unified.TRIP_ID_KEY) == expected
+
+
 def test_trip_id_differs_across_services(con):
     ids = set()
     for service, (_m, columns) in MODULES.items():

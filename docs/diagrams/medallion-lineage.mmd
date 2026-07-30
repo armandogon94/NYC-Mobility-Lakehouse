@@ -1,12 +1,12 @@
 %%{init: {'htmlLabels': false, 'fontFamily': 'arial, helvetica, sans-serif', 'flowchart': {'htmlLabels': false, 'padding': 16, 'nodeSpacing': 60, 'rankSpacing': 70, 'useMaxWidth': true}}}%%
 flowchart TB
     subgraph sources["three sources, three<br/>kinds of drift"]
-        y["yellow · 19-or-20 cols<br/>tpep_pickup_datetime<br/>Airport_fee ·<br/>trip_distance ·<br/>total_amount"]
-        g["green · 21 cols<br/>lpep_pickup_datetime<br/>ehail_fee + trip_type<br/>DROPPED, with a reason"]
-        f["fhvhv · 25 cols<br/>pickup_datetime<br/>airport_fee lowercase! ·<br/>trip_miles<br/>base_passenger_fare ·<br/>driver_pay ·<br/>NO total_amount"]
+        y["yellow<br/>tpep_pickup_datetime<br/>Airport_fee ·<br/>trip_distance ·<br/>total_amount"]
+        g["green<br/>lpep_pickup_datetime<br/>ehail_fee + trip_type<br/>DROPPED, with a reason"]
+        f["fhvhv<br/>pickup_datetime<br/>airport_fee lowercase! ·<br/>trip_miles<br/>base_passenger_fare ·<br/>driver_pay ·<br/>NO total_amount"]
     end
     conform["conform/:<br/>pure expression<br/>builders,<br/>zero I/O"]
-    u["UNIFIED_TRIP_SCHEMA:<br/>frozen, 16 cols<br/>service · trip_id ·<br/>pickup_ts · dropoff_ts<br/>pu_location_id ·<br/>do_location_id ·<br/>trip_miles · trip_seconds<br/>base_fare · tips · tolls<br/>surcharges ·<br/>cbd_congestion_fee<br/>total_amount · driver_pay*<br/>passenger_count*"]
+    u["UNIFIED_TRIP_SCHEMA:<br/>frozen schema<br/>service · trip_id ·<br/>pickup_ts · dropoff_ts<br/>pu_location_id ·<br/>do_location_id ·<br/>trip_miles · trip_seconds<br/>base_fare · tips · tolls<br/>surcharges ·<br/>cbd_congestion_fee<br/>total_amount · driver_pay*<br/>passenger_count*"]
     y --> conform
     g --> conform
     f --> conform
@@ -14,7 +14,7 @@ flowchart TB
     u --> stg["staging:<br/>stg_trips:<br/>ERROR rows QUARANTINED,<br/>not deleted"]
     stg --> inter["intermediate:<br/>int_trips_enriched ·<br/>int_trip_economics"]
     inter --> marts["marts: fct_trip ·<br/>dim_zone · dim_date<br/>zone_hour_demand ·<br/>od_matrix<br/>congestion_pricing_impact<br/>service_mix ·<br/>driver_economics"]
-    note1["cbd_congestion_fee<br/>appears 2025-01+ only<br/>union_by_name=true<br/>MANDATORY across<br/>2024/2025"]
+    note1["cbd_congestion_fee<br/>appears only in later<br/>source vintages;<br/>union_by_name=true<br/>is mandatory"]
     note2["* null-by-construction:<br/>driver_pay null for<br/>yellow/green<br/>passenger_count null<br/>for fhvhv"]
     note1 -.-> conform
     note2 -.-> u

@@ -3,5 +3,5 @@
 -- fraction of the bytes. Whether wall time follows is the actual question.
 SELECT
     count(*)          AS trips,
-    sum(total_amount) AS c1
+    sum(CAST(total_amount AS DECIMAL(18, 6))) AS c1
 FROM {{backend_ref}}

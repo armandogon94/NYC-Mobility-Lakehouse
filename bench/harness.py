@@ -23,6 +23,7 @@ other, and a previous agent drove this machine to loadavg 32 doing exactly that.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from collections.abc import Iterator
@@ -57,12 +58,27 @@ class Trial:
     repeat: int
     wall_ms: float
     rows_out: int
+    result_digest: str
     process_peak_rss_gb_cumulative: float
     threads: int
     environment: str
     bytes_read: int | None = None
     rows_scanned: int | None = None
     extra: dict[str, Any] = field(default_factory=dict)
+
+
+def result_digest(rows: list[tuple[Any, ...]]) -> str:
+    """Return an order-insensitive digest of one query result set.
+
+    DuckDB values are encoded through JSON with ``default=str`` for temporal and
+    decimal types. Sorting the row encodings prevents an unspecified output order
+    from masquerading as a backend correctness difference.
+    """
+    encoded = sorted(
+        json.dumps(row, default=str, ensure_ascii=True, separators=(",", ":")) for row in rows
+    )
+    payload = "\n".join(encoded).encode()
+    return hashlib.sha256(payload).hexdigest()
 
 
 def load_query(query_id: str) -> str:
@@ -229,6 +245,7 @@ def run_cell(
                     repeat=repeat,
                     wall_ms=wall_ms,
                     rows_out=len(rows),
+                    result_digest=result_digest(rows),
                     process_peak_rss_gb_cumulative=peak_rss_gb(),
                     bytes_read=profile_counters["bytes_read"],
                     rows_scanned=profile_counters["rows_scanned"],
@@ -248,6 +265,7 @@ def run_cell(
             repeat=repeat,
             wall_ms=wall_ms,
             rows_out=len(rows),
+            result_digest=result_digest(rows),
             process_peak_rss_gb_cumulative=peak_rss_gb(),
             bytes_read=profile_counters["bytes_read"],
             rows_scanned=profile_counters["rows_scanned"],

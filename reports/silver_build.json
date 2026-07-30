@@ -3,10 +3,10 @@
   "partitions_considered": 3,
   "partitions_not_landed": 0,
   "partitions_skipped": 0,
-  "peak_rss_gb": 3.326,
+  "peak_rss_gb": 3.418,
   "results": [
     {
-      "bytes_written": 151140872,
+      "bytes_written": 151122232,
       "month": 6,
       "rows_in": 4322960,
       "rows_out": 4322960,
@@ -15,7 +15,7 @@
       "year": 2025
     },
     {
-      "bytes_written": 1837652,
+      "bytes_written": 1835293,
       "month": 6,
       "rows_in": 49390,
       "rows_out": 49390,
@@ -24,7 +24,7 @@
       "year": 2025
     },
     {
-      "bytes_written": 760113045,
+      "bytes_written": 760093833,
       "month": 6,
       "rows_in": 19868009,
       "rows_out": 19868009,
@@ -36,16 +36,24 @@
   "rows_out": 24240359,
   "run_meta": {
     "cpu_count": 10,
-    "generated_at": "2026-07-25T19:47:24+00:00",
-    "git_dirty": false,
-    "git_sha": "128cf36",
+    "generated_at": "2026-07-30T06:19:15+00:00",
+    "git_dirty": true,
+    "git_sha": "bb615be",
     "in_container": false,
+    "months": [
+      "2025-06"
+    ],
     "platform": "Darwin arm64",
     "python": "3.12.13",
-    "run_id": "20260725T194724Z-7757a06f",
+    "run_id": "20260730T061915Z-150d1a3a",
     "scope": "smoke",
+    "services": [
+      "yellow",
+      "green",
+      "fhvhv"
+    ],
     "stage": "build_silver"
   },
-  "silver_bytes": 913091569,
-  "wall_seconds": 7.862
+  "silver_bytes": 913051553,
+  "wall_seconds": 10.065
 }

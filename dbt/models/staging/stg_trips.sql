@@ -18,7 +18,7 @@
 -- asserted in tests/dq/test_engine.py and by the singular test
 -- tests/assert_quarantine_accounting.sql.
 
-WITH silver AS (
+WITH silver_source AS (
 
     SELECT
         service,
@@ -41,8 +41,18 @@ WITH silver AS (
         CAST(month AS INTEGER) AS month
     FROM {{ silver_relation() }}
 
+),
+
+silver AS (
+
+    SELECT
+        *,
+        count(*) OVER (PARTITION BY service, year, month, trip_id)
+            AS _trip_id_group_size
+    FROM silver_source
+
 )
 
-SELECT *
+SELECT * EXCLUDE (_trip_id_group_size)
 FROM silver
 WHERE {{ dq_error_predicate() }}

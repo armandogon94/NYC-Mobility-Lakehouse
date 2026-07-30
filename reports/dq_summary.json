@@ -169,10 +169,10 @@
       "year": 2025
     },
     {
-      "fail_rate": 2.313229824009475e-07,
+      "fail_rate": 4.62645964801895e-07,
       "month": 6,
       "rows_checked": 4322960,
-      "rows_failed": 1,
+      "rows_failed": 2,
       "rule_id": "trip_id_unique_within_partition",
       "service": "yellow",
       "severity": "error",
@@ -444,10 +444,10 @@
       "year": 2025
     },
     {
-      "fail_rate": 1.0066433934069589e-07,
+      "fail_rate": 0.0,
       "month": 6,
       "rows_checked": 19868009,
-      "rows_failed": 2,
+      "rows_failed": 0,
       "rule_id": "trip_id_unique_within_partition",
       "service": "fhvhv",
       "severity": "error",
@@ -466,25 +466,33 @@
       "year": 2025
     }
   ],
-  "git_dirty": false,
-  "git_sha": "128cf36",
+  "git_dirty": true,
+  "git_sha": "bb615be",
   "partitions_evaluated": 3,
-  "peak_rss_gb": 2.3195,
-  "quarantine_rate": 0.0028437285107864945,
+  "peak_rss_gb": 3.2279,
+  "quarantine_rate": 0.0028438110178153715,
   "rows_checked": 24240359,
-  "rows_quarantined": 68933,
+  "rows_quarantined": 68935,
   "rules_evaluated": 14,
-  "run_id": "20260725T194725Z-2b9b2d13",
+  "run_id": "20260730T061916Z-3c81feb9",
   "run_meta": {
     "cpu_count": 10,
-    "generated_at": "2026-07-25T19:47:27+00:00",
-    "git_dirty": false,
-    "git_sha": "128cf36",
+    "generated_at": "2026-07-30T06:19:20+00:00",
+    "git_dirty": true,
+    "git_sha": "bb615be",
     "in_container": false,
+    "months": [
+      "2025-06"
+    ],
     "platform": "Darwin arm64",
     "python": "3.12.13",
-    "run_id": "20260725T194725Z-2b9b2d13",
+    "run_id": "20260730T061916Z-3c81feb9",
     "scope": "smoke",
+    "services": [
+      "yellow",
+      "green",
+      "fhvhv"
+    ],
     "stage": "data_quality"
   },
   "scorecard": [
@@ -577,15 +585,15 @@
       "worst_rate": 0.0003239522170479854
     },
     {
-      "fail_rate": 1.237605433153857e-07,
+      "fail_rate": 8.250702887692381e-08,
       "rows_checked": 24240359,
-      "rows_failed": 3,
+      "rows_failed": 2,
       "rule_id": "trip_id_unique_within_partition",
       "services": "fhvhv, green, yellow",
       "severity": "error",
       "threshold": 0.02,
       "worst_partition": "yellow/2025-06",
-      "worst_rate": 2.313229824009475e-07
+      "worst_rate": 4.62645964801895e-07
     },
     {
       "fail_rate": 0.0,
@@ -643,5 +651,5 @@
       "worst_rate": 0.0
     }
   ],
-  "wall_seconds": 2.037
+  "wall_seconds": 3.802
 }

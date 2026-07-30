@@ -11,9 +11,11 @@ are: no reader ever sees a torn Parquet file.
 
 from __future__ import annotations
 
+import hashlib
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import duckdb
 import structlog
@@ -21,6 +23,9 @@ import structlog
 from lakehouse.bronze import partition_columns
 from lakehouse.conform import fhvhv, green, unified, yellow
 from lakehouse.layout import partition_file, partition_tmp_file
+
+if TYPE_CHECKING:
+    from cfg.schema import ScopeConfig
 
 log = structlog.get_logger(__name__)
 
@@ -32,6 +37,7 @@ SILVER_COPY_OPTIONS = (
 )
 
 _CONFORMERS = {"yellow": yellow, "green": green, "fhvhv": fhvhv}
+_HASH_CHUNK_BYTES = 1024 * 1024
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +51,20 @@ class SilverResult:
     rows_out: int
     bytes_written: int
     skipped: bool = False
+
+
+def _sha256(path: Path) -> str:
+    """Return a streaming SHA-256 digest without loading a partition into memory."""
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        while chunk := handle.read(_HASH_CHUNK_BYTES):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _source_digest_path(destination: Path) -> Path:
+    """Return the sidecar that ties a silver file to its bronze input bytes."""
+    return destination.with_name(f"{destination.name}.source.sha256")
 
 
 def conform_sql(service: str, available: frozenset[str], source: str) -> str:
@@ -105,8 +125,13 @@ def build_partition(
     src = partition_file(lake_root, "bronze", service, year, month)
     dst = partition_file(lake_root, "silver", service, year, month)
     tmp = partition_tmp_file(lake_root, "silver", service, year, month)
+    digest_path = _source_digest_path(dst)
+    source_digest = _sha256(src)
 
-    if dst.exists() and not force:
+    recorded_digest = (
+        digest_path.read_text(encoding="utf-8").strip() if digest_path.is_file() else None
+    )
+    if dst.exists() and recorded_digest == source_digest and not force:
         rows = con.execute("SELECT count(*) FROM read_parquet(?)", [str(dst)]).fetchone()
         log.info("silver_partition_skipped", service=service, year=year, month=month)
         return SilverResult(
@@ -124,20 +149,26 @@ def build_partition(
     try:
         con.execute(f"COPY ({select}) TO '{tmp}' ({SILVER_COPY_OPTIONS})")
         rows_out_result = con.execute("SELECT count(*) FROM read_parquet(?)", [str(tmp)]).fetchone()
-        rows_out = int(rows_out_result[0]) if rows_out_result else 0
+        if rows_out_result is None:
+            raise RuntimeError(
+                f"{service} {year}-{month:02d}: temporary silver file returned no row count"
+            )
+        rows_out = int(rows_out_result[0])
+        if rows_out != rows_in:
+            raise RuntimeError(
+                f"{service} {year}-{month:02d}: silver wrote {rows_out} rows from "
+                f"{rows_in} bronze rows. Conform must be row-preserving; filtering "
+                "belongs in the DQ layer, where it is counted and quarantined."
+            )
         size = tmp.stat().st_size
         os.replace(tmp, dst)
+        digest_tmp = digest_path.with_suffix(f"{digest_path.suffix}.tmp")
+        digest_tmp.write_text(f"{source_digest}\n", encoding="utf-8")
+        os.replace(digest_tmp, digest_path)
     except BaseException:
         if tmp.exists():
             tmp.unlink()
         raise
-
-    if rows_out != rows_in:
-        raise RuntimeError(
-            f"{service} {year}-{month:02d}: silver wrote {rows_out} rows from {rows_in} bronze "
-            "rows. Conform must be row-preserving; filtering belongs in the DQ layer, where "
-            "it is counted and quarantined rather than silently dropped."
-        )
 
     log.info(
         "silver_partition_built",
@@ -150,8 +181,18 @@ def build_partition(
     return SilverResult(service, year, month, rows_in, rows_out, size)
 
 
-def silver_relation(lake_root: Path) -> str:
-    """Build a SQL fragment reading the whole silver layer with hive keys as columns.
+def scope_predicate(scope: ScopeConfig) -> str:
+    """Build a validated SQL predicate for one effective scope."""
+    services = ", ".join(f"'{service}'" for service in scope.services)
+    months = " OR ".join(
+        f"(CAST(year AS INTEGER) = {int(value[:4])} AND CAST(month AS INTEGER) = {int(value[5:])})"
+        for value in scope.months
+    )
+    return f"service IN ({services}) AND ({months})"
+
+
+def silver_relation(lake_root: Path, scope: ScopeConfig | None = None) -> str:
+    """Build a SQL fragment reading silver with hive keys as columns.
 
     Note that ``month`` arrives as VARCHAR (it is zero-padded in the path) and
     ``year`` as BIGINT; callers that compare them to integers must cast. The file's
@@ -162,6 +203,9 @@ def silver_relation(lake_root: Path) -> str:
     ----------
     lake_root
         Lake root.
+    scope
+        Optional effective scope. When present, rows outside its service and
+        month keys are excluded at the external scan boundary.
 
     Returns
     -------
@@ -171,7 +215,10 @@ def silver_relation(lake_root: Path) -> str:
     """
     from lakehouse.layout import layer_glob
 
-    return (
+    source = (
         f"read_parquet('{layer_glob(lake_root, 'silver')}', "
         "hive_partitioning=true, union_by_name=true)"
     )
+    if scope is None:
+        return source
+    return f"(SELECT * FROM {source} WHERE {scope_predicate(scope)})"  # noqa: S608

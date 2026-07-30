@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import resource
-import shutil
 import subprocess
+import tomllib
 from pathlib import Path
 from types import ModuleType
+from urllib.parse import unquote
 
 import pytest
 
@@ -16,6 +18,32 @@ from ingestion.landing import LandingResult, RunSummary
 from ingestion.manifest import State
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_every_declared_python_dependency_is_exactly_pinned():
+    payload = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    groups = [
+        *payload["project"]["dependencies"],
+        *payload["project"]["optional-dependencies"]["orchestration"],
+        *payload["project"]["optional-dependencies"]["dash"],
+        *payload["dependency-groups"]["dev"],
+        *payload["build-system"]["requires"],
+    ]
+
+    assert all("==" in requirement for requirement in groups)
+    assert all(
+        not any(operator in requirement for operator in (">=", "<=", "~=", "!="))
+        for requirement in groups
+    )
+
+
+def test_compose_healthcheck_exercises_runtime_and_offline_fixture():
+    text = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+
+    assert "sys.exit(0)" not in text
+    assert "load_scope('ci')" in text
+    assert "duckdb.connect(':memory:')" in text
+    assert "yellow_sample.parquet" not in text, "the service list must come from validated config"
 
 
 def load_script(name: str) -> ModuleType:
@@ -97,7 +125,7 @@ def test_incrementality_schema_rejects_numeric_not_measured_fields(invalid_value
                 "wall_seconds": invalid_value,
                 "peak_rss_gb": None,
                 "row_count_after": 24240359,
-                "idempotent": True,
+                "idempotent": None,
             },
         ]
     }
@@ -121,7 +149,7 @@ def test_table5_renders_null_measurements_and_surfaces_the_reason():
                 "wall_seconds": None,
                 "peak_rss_gb": None,
                 "row_count_after": 24240359,
-                "idempotent": True,
+                "idempotent": None,
             },
             {
                 "operation": "re-run 1, nothing changed upstream",
@@ -264,6 +292,169 @@ def test_incrementality_measurement_requires_every_partition_to_skip():
     assert measure._is_complete_no_change_rerun(summary, expected_partitions=2) is True
 
 
+def test_incrementality_row_count_is_limited_to_the_effective_scope(tmp_path):
+    import duckdb
+
+    from cfg.schema import ScopeConfig
+
+    measure = load_script("scripts/measure_incrementality.py")
+    lake = tmp_path / "lake"
+    in_scope = lake / "silver/service=yellow/year=2025/month=06"
+    out_of_scope = lake / "silver/service=green/year=2025/month=07"
+    in_scope.mkdir(parents=True)
+    out_of_scope.mkdir(parents=True)
+    con = duckdb.connect()
+    try:
+        con.execute(
+            f"COPY (SELECT 'yellow' AS service, 2025 AS year, 6 AS month FROM range(3)) "
+            f"TO '{in_scope / 'part-0.parquet'}' (FORMAT PARQUET)"
+        )
+        con.execute(
+            f"COPY (SELECT 'green' AS service, 2025 AS year, 7 AS month FROM range(5)) "
+            f"TO '{out_of_scope / 'part-0.parquet'}' (FORMAT PARQUET)"
+        )
+        scope = ScopeConfig(
+            name="test",
+            description="one partition",
+            source="sample",
+            services=("yellow",),
+            months=("2025-06",),
+        )
+
+        assert measure._row_count(con, lake, scope) == 3
+    finally:
+        con.close()
+
+
+def test_incrementality_initial_build_does_not_claim_idempotency():
+    report = load_script("06_report.py")
+    reason = "the initial build was not executed by this measurement script"
+    artifact = {
+        "operations": [
+            {
+                "operation": "initial build (1 partition)",
+                "operation_type": "operation",
+                "measurement_status": "not_measured",
+                "not_measured_fields": ["wall_seconds", "peak_rss_gb"],
+                "not_measured_reason": reason,
+                "partitions_touched": 1,
+                "rows_written": 3,
+                "wall_seconds": None,
+                "peak_rss_gb": None,
+                "row_count_after": 3,
+                "idempotent": None,
+            },
+            *[
+                {
+                    "operation": f"re-run {index}, nothing changed upstream",
+                    "operation_type": "operation",
+                    "measurement_status": "measured",
+                    "partitions_touched": 0,
+                    "rows_written": 0,
+                    "wall_seconds": 0.1,
+                    "peak_rss_gb": 0.1,
+                    "row_count_after": 3,
+                    "all_partitions_skipped": True,
+                    "idempotent": True,
+                }
+                for index in (1, 2)
+            ],
+        ]
+    }
+
+    initial_row = next(
+        line for line in report.table5(artifact).splitlines() if line.startswith("| initial build")
+    )
+
+    assert initial_row.endswith("| not measured |")
+
+
+def test_incrementality_schema_allows_two_explicitly_unmeasured_remote_reruns():
+    report = load_script("06_report.py")
+    reason = "upstream HEAD requests were unavailable in the execution environment"
+    reruns = [
+        {
+            "operation": f"re-run {index}, nothing changed upstream",
+            "operation_type": "operation",
+            "measurement_status": "measured",
+            "partitions_touched": 0,
+            "rows_written": 0,
+            "wall_seconds": 0.1,
+            "peak_rss_gb": 0.1,
+            "row_count_after": 3,
+            "all_partitions_skipped": False,
+            "idempotent": None,
+            "idempotency_not_measured_reason": reason,
+        }
+        for index in (1, 2)
+    ]
+
+    rendered = report.table5({"operations": reruns})
+
+    assert rendered.count("| not measured |") == 2
+    assert reason in rendered
+
+
+def test_findings_measurement_filters_every_mart_to_the_effective_scope():
+    import duckdb
+
+    from cfg.schema import ScopeConfig
+
+    measure = load_script("scripts/measure_findings.py")
+    con = duckdb.connect()
+    try:
+        con.execute("CREATE SCHEMA gold")
+        con.execute(
+            """
+            CREATE TABLE gold.mart_zone_hour_demand AS
+            SELECT * FROM (
+                VALUES
+                    ('inside zone', 'Queens', 3, 18, 'yellow', 2025, 6),
+                    ('outside zone', 'Brooklyn', 100, 4, 'green', 2025, 7)
+            ) AS t(pu_zone, pu_borough, trips, pickup_hour, service, year, month)
+            """
+        )
+        con.execute(
+            """
+            CREATE TABLE gold.mart_congestion_pricing_impact AS
+            SELECT * FROM (
+                VALUES
+                    (1, 1, 2.5, 20.0, true, 'yellow', 2025, 6),
+                    (2, 0, 0.0, 10.0, false, 'yellow', 2025, 6),
+                    (100, 100, 250.0, 2000.0, true, 'green', 2025, 7)
+            ) AS t(trips, trips_charged_cbd, cbd_fee_collected, revenue,
+                   charged_cbd_fee, service, year, month)
+            """
+        )
+        con.execute(
+            """
+            CREATE TABLE gold.mart_driver_economics AS
+            SELECT * FROM (
+                VALUES
+                    (3, 30.0, 15.0, 'fhvhv', 2025, 6),
+                    (100, 2000.0, 1500.0, 'fhvhv', 2025, 7)
+            ) AS t(trips, passenger_revenue, driver_payout, service, year, month)
+            """
+        )
+        scope = ScopeConfig(
+            name="test",
+            description="one month",
+            source="sample",
+            services=("yellow", "fhvhv"),
+            months=("2025-06",),
+        )
+
+        rows = measure._measure_rows(con, scope)
+    finally:
+        con.close()
+
+    rendered = "\n".join(str(value) for row in rows for value in row.values())
+    assert "inside zone" in rendered
+    assert "outside zone" not in rendered
+    assert "over 3 fhvhv trips" in rendered
+    assert "103 fhvhv trips" not in rendered
+
+
 def test_table6_never_labels_june_only_congestion_data_as_pre_post():
     report = load_script("06_report.py")
     findings = {
@@ -394,6 +585,72 @@ def test_tracked_json_contains_no_escaped_em_dash():
     assert offenders == {}, f"tracked JSON contains an escaped U+2014: {offenders}"
 
 
+def test_every_relative_markdown_link_resolves_inside_the_repository():
+    """A public document may not point at a missing clone-local target."""
+    link_pattern = re.compile(r"!?\[[^\]]*]\(([^)]+)\)")
+    offenders: list[str] = []
+    root = REPO_ROOT.resolve()
+    for relative in tracked_files():
+        if relative.suffix.lower() not in {".md", ".markdown"}:
+            continue
+        source = REPO_ROOT / relative
+        try:
+            text = source.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            continue
+        for raw_target in link_pattern.findall(text):
+            target = raw_target.strip().split(maxsplit=1)[0].strip("<>")
+            if (
+                not target
+                or target.startswith("#")
+                or "://" in target
+                or target.startswith(("mailto:", "data:"))
+            ):
+                continue
+            path_text = unquote(target.split("#", 1)[0].split("?", 1)[0])
+            resolved = (source.parent / path_text).resolve()
+            if not resolved.is_relative_to(root) or not resolved.exists():
+                offenders.append(f"{relative}: {target}")
+
+    assert not offenders, "broken or escaping relative Markdown links:\n" + "\n".join(offenders)
+
+
+def test_architecture_mermaid_blocks_match_their_authoritative_sources():
+    """Inline diagrams may not drift from the files they claim are authoritative."""
+    architecture = (REPO_ROOT / "docs" / "architecture.md").read_text(encoding="utf-8")
+    blocks = re.findall(r"```mermaid\n(.*?)```", architecture, flags=re.DOTALL)
+    names = (
+        "system-architecture",
+        "ingest-state-machine",
+        "medallion-lineage",
+        "dq-gate-flow",
+        "partition-pruning",
+        "benchmark-protocol",
+    )
+
+    assert len(blocks) == len(names)
+    for name, block in zip(names, blocks, strict=True):
+        source = (REPO_ROOT / "docs" / "diagrams" / f"{name}.mmd").read_text(encoding="utf-8")
+        assert block.strip() == source.strip(), f"{name} source drifted from architecture.md"
+
+
+def test_readme_mermaid_blocks_match_their_authoritative_sources():
+    """README diagrams may not be independent, stale copies."""
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    blocks = re.findall(r"```mermaid\n(.*?)```", readme, flags=re.DOTALL)
+    names = (
+        "system-architecture",
+        "medallion-lineage",
+        "dq-gate-flow",
+        "benchmark-protocol",
+    )
+
+    assert len(blocks) == len(names)
+    for name, block in zip(names, blocks, strict=True):
+        source = (REPO_ROOT / "docs" / "diagrams" / f"{name}.mmd").read_text(encoding="utf-8")
+        assert block.strip() == source.strip(), f"{name} source drifted from README.md"
+
+
 def test_run_meta_records_working_tree_state(monkeypatch):
     runmeta = load_script("lakehouse/runmeta.py")
     monkeypatch.setattr(runmeta, "git_dirty", lambda: True)
@@ -403,57 +660,42 @@ def test_run_meta_records_working_tree_state(monkeypatch):
     assert meta["git_dirty"] is True
 
 
-@pytest.fixture
-def isolated_publication_git_repo(tmp_path):
-    """Create a committed fixture repository for real path-filtering checks."""
-    publication = load_script("lakehouse/publication.py")
-    repo = tmp_path / "repo"
-    (repo / "ingestion").mkdir(parents=True)
-    (repo / "ingestion" / "manifest.py").write_text("TERMINAL = True\n", encoding="utf-8")
-    for document_path in publication.GENERATED_DOCUMENT_PATHS:
-        path = repo / document_path
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("baseline\n", encoding="utf-8")
-
-    git_executable = shutil.which("git")
-    assert git_executable is not None
-    subprocess.run([git_executable, "init", "--quiet"], cwd=repo, check=True)
-    subprocess.run([git_executable, "add", "."], cwd=repo, check=True)
-    subprocess.run(
-        [
-            git_executable,
-            "-c",
-            "user.name=Armando Gonzalez",
-            "-c",
-            "user.email=armandogon94@gmail.com",
-            "commit",
-            "--quiet",
-            "-m",
-            "test: establish fixture baseline",
-        ],
-        cwd=repo,
-        check=True,
-    )
-    return repo
-
-
-def test_git_dirty_ignores_regenerated_publication_documents(isolated_publication_git_repo):
+def test_git_dirty_excludes_regenerated_publication_documents(monkeypatch, tmp_path):
     publication = load_script("lakehouse/publication.py")
     runmeta = load_script("lakehouse/runmeta.py")
+    observed: dict[str, object] = {}
+
+    def fake_run(argv, **kwargs):
+        observed["argv"] = argv
+        observed["cwd"] = kwargs["cwd"]
+        return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(runmeta.subprocess, "run", fake_run)
+
+    assert runmeta.git_dirty(tmp_path) is False
+    assert observed["cwd"] == tmp_path
+    argv = observed["argv"]
+    assert isinstance(argv, list)
     for document_path in publication.GENERATED_DOCUMENT_PATHS:
-        (isolated_publication_git_repo / document_path).write_text(
-            "regenerated\n", encoding="utf-8"
+        assert f":(exclude,top){document_path.as_posix()}" in argv, (
+            f"{document_path} is not excluded from measurement provenance"
         )
 
-    assert runmeta.git_dirty(isolated_publication_git_repo) is False
 
-
-def test_git_dirty_detects_a_modified_source_file(isolated_publication_git_repo):
+def test_git_dirty_detects_a_modified_source_file(monkeypatch, tmp_path):
     runmeta = load_script("lakehouse/runmeta.py")
-    source = isolated_publication_git_repo / "ingestion" / "manifest.py"
-    source.write_text("TERMINAL = False\n", encoding="utf-8")
 
-    assert runmeta.git_dirty(isolated_publication_git_repo) is True
+    def fake_run(argv, **_kwargs):
+        return subprocess.CompletedProcess(
+            argv,
+            0,
+            stdout=" M ingestion/manifest.py\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(runmeta.subprocess, "run", fake_run)
+
+    assert runmeta.git_dirty(tmp_path) is True
 
 
 def test_benchmark_renderer_cites_the_trials_run_id_not_a_summary_id():

@@ -21,19 +21,19 @@ repos:
         args: [--branch, main]
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.13.3
+    rev: v0.16.0
     hooks:
       - id: ruff
         args: [--fix]
       - id: ruff-format
 
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.18.2
+    rev: v1.19.1
     hooks:
       - id: mypy
         args: [--strict]
         files: ^(cfg|ingestion|lakehouse|dq|bench)/
-        additional_dependencies: [pydantic>=2.11, types-pyyaml, structlog]
+        additional_dependencies: [pydantic==2.13.4, types-pyyaml==6.0.12.20260724, structlog==26.1.0]
 
   - repo: https://github.com/Yelp/detect-secrets
     rev: v1.5.0

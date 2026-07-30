@@ -209,7 +209,24 @@ def test_no_etag_reason_wins_when_terminal_parquet_is_also_missing(con):
     land, reason = m.needs_landing(*KEY, None, partition_exists=False)
 
     assert land is True
-    assert reason == "no etag recorded on either side; cannot prove the file is unchanged"
+    assert reason == "etag missing on one or both sides; cannot prove the file is unchanged"
+
+
+@pytest.mark.parametrize(
+    ("recorded", "observed"),
+    [("etag-1", None), (None, "etag-1")],
+)
+def test_one_missing_etag_cannot_prove_unchanged(con, recorded, observed):
+    m = Manifest(con)
+    m.upsert(row(State.DISCOVERED, etag=recorded))
+    m.upsert(row(State.CLAIMED, etag=recorded))
+    m.upsert(row(State.LANDED, etag=recorded, rows_landed=1))
+    m.upsert(row(State.VERIFIED, etag=recorded, rows_landed=1))
+
+    land, reason = m.needs_landing(*KEY, observed, partition_exists=True)
+
+    assert land is True
+    assert "cannot prove" in reason
 
 
 # ── reporting helpers ────────────────────────────────────────────────────────

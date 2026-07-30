@@ -9,19 +9,17 @@ actually hold.
 from __future__ import annotations
 
 from dagster import (
-    MonthlyPartitionsDefinition,
     MultiPartitionsDefinition,
     StaticPartitionsDefinition,
 )
 
-#: Start of the widest scope the repository declares (cfg/scope_full.yaml).
-FULL_START = "2022-01-01"
+from cfg.schema import load_scope
 
-monthly = MonthlyPartitionsDefinition(start_date=FULL_START)
+_full_scope = load_scope("full")
+monthly = StaticPartitionsDefinition([f"{month}-01" for month in _full_scope.months])
 services = StaticPartitionsDefinition(["yellow", "green", "fhvhv"])
 
-#: One cell per (service, month). 53 months x 3 services = the 159 files of the
-#: `full` scope.
+#: One cell per configured full-scope (service, month), with no future partitions.
 trip_partitions = MultiPartitionsDefinition({"month": monthly, "service": services})
 
 

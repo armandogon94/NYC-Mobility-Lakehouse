@@ -66,9 +66,10 @@ UNIFIED_TRIP_SCHEMA: Final[tuple[Column, ...]] = (
     Column(
         "trip_id",
         "VARCHAR",
-        "md5 of the natural key (service, pickup_ts, dropoff_ts, pu, do, miles, total). "
-        "Deterministic across re-runs, which is what makes ingestion idempotent; NOT a "
-        "row number, so a duplicate is a real duplicate (DQ rule 13).",
+        "md5 fingerprint of every conformed business field. Deterministic across "
+        "re-runs and not a row number. A repeated value proves repeated conformed "
+        "content, not that the publisher assigned the same source identifier twice "
+        "(DQ rule 13).",
         nullable=False,
     ),
     Column(
@@ -136,15 +137,10 @@ UNIFIED_TYPES: Final[MappingProxyType[str, str]] = MappingProxyType(
     {c.name: c.sql_type for c in UNIFIED_TRIP_SCHEMA}
 )
 
-#: Columns forming the deterministic surrogate key.
-TRIP_ID_KEY: Final[tuple[str, ...]] = (
-    "service",
-    "pickup_ts",
-    "dropoff_ts",
-    "pu_location_id",
-    "do_location_id",
-    "trip_miles",
-    "total_amount",
+#: Every conformed business field contributes to the deterministic row fingerprint.
+#: Omitting a field would turn distinct rows into false duplicate reports.
+TRIP_ID_KEY: Final[tuple[str, ...]] = tuple(
+    name for name in UNIFIED_COLUMN_NAMES if name != "trip_id"
 )
 
 
@@ -253,7 +249,7 @@ def trip_id_expression() -> str:
     Returns
     -------
     str
-        A ``md5(...)`` expression over :data:`TRIP_ID_KEY`.
+        An ``md5(...)`` expression over :data:`TRIP_ID_KEY`.
     """
     parts = " || '|' || ".join(f"coalesce(CAST({c} AS VARCHAR), '')" for c in TRIP_ID_KEY)
     return f"md5({parts})"
@@ -298,9 +294,9 @@ def build_select(service: str, expressions: dict[str, str]) -> str:
 def wrap_with_trip_id(inner_select: str, source: str) -> str:
     """Wrap a conformed projection so ``trip_id`` is computed from conformed values.
 
-    Computing the key from the *conformed* columns rather than the raw ones means a
-    yellow trip and its green equivalent hash consistently, and that the key does
-    not change if an upstream column is renamed.
+    Computing the fingerprint from the conformed columns rather than raw names
+    keeps it stable across source-column renames while retaining every unified
+    business value.
 
     Parameters
     ----------

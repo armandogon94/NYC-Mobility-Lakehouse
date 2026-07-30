@@ -1,12 +1,12 @@
 %%{init: {'htmlLabels': false, 'fontFamily': 'arial, helvetica, sans-serif', 'flowchart': {'htmlLabels': false, 'padding': 16, 'nodeSpacing': 60, 'rankSpacing': 70, 'useMaxWidth': true}}}%%
 flowchart TD
-    src[("CloudFront remote<br/>Parquet<br/>d37ci6vzurychx.<br/>cloudfront.net<br/>159 files · 3 services")]
+    src[("CloudFront remote<br/>Parquet<br/>explicit URLs from<br/>validated scope config")]
 
     subgraph write[" "]
-        policy["write path: owns the network<br/>threads=1 ·<br/>sleep>=5s ·<br/>max-files-per-run"]
+        policy["write path: owns the network<br/>rate-shaped probes ·<br/>bounded files per run"]
         ing["ingestion/<br/>urls · probe ·<br/>landing · retry"]
-        bronze[("bronze/<br/>hive<br/>service=/<br/>year=/<br/>month=<br/>24,240,359<br/>rows<br/>0.53 GB")]
-        silver[("silver/<br/>UNIFIED_TRIP_SCHEMA<br/>16 cols<br/>24,240,359 rows<br/>0.85 GB")]
+        bronze[("bronze/<br/>hive<br/>service=/<br/>year=/<br/>month=<br/>scope-filtered")]
+        silver[("silver/<br/>UNIFIED_TRIP_SCHEMA<br/>scope-filtered")]
     end
 
     subgraph ctrl["control plane"]
@@ -16,8 +16,8 @@ flowchart TD
 
     subgraph read[" "]
         dbtx["read path: gold only, read-only conn<br/>dbt<br/>staging →<br/>intermediate →<br/>marts"]
-        gold[("gold/<br/>5 marts +<br/>fct_data_quality<br/>fct_trip<br/>24,171,426 rows")]
-        dash["dashboard/ ·<br/>Streamlit :3260"]
+        gold[("gold/<br/>marts +<br/>fct_data_quality<br/>fct_trip")]
+        dash["dashboard/ ·<br/>Streamlit"]
         rep["reports/ ·<br/>RESULTS.md ·<br/>summary.json"]
     end
 

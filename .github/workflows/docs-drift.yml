@@ -17,11 +17,15 @@ jobs:
       - name: Re-render Tables 1-6 from the committed report artifacts
         run: uv run python 06_report.py --render-only
 
-      - name: Fail on any diff, because a hand-edited number is a build failure
+      - name: Re-render report figures from the committed artifacts
+        run: uv run python scripts/make_figures.py
+
+      - name: Fail on any document or figure drift
         run: |
-          if ! git diff --quiet -- README.md reports/RESULTS.md reports/DATA-QUALITY.md; then
-            echo "::error::README/RESULTS drifted from reports/*.json. Regenerate with 'make report'."
-            git --no-pager diff -- README.md reports/RESULTS.md reports/DATA-QUALITY.md
+          if ! git diff --quiet -- README.md reports/RESULTS.md reports/DATA-QUALITY.md reports/figures; then
+            echo "::error::published documents or figures drifted from reports/*.json."
+            echo "::error::Regenerate with 'make report && make figures'."
+            git --no-pager diff -- README.md reports/RESULTS.md reports/DATA-QUALITY.md reports/figures
             exit 1
           fi
 

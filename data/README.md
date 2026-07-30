@@ -86,11 +86,16 @@ Column counts read from the live Parquet footers on 2026-07-25:
 
 **yellow**: none dropped.
 
-**green**: 2 dropped: `ehail_fee`, `trip_type`
+**green**: `ehail_fee`, `trip_type`
 
-> ehail_fee is null in 100% of observed rows and has no yellow/fhvhv analogue; trip_type (street-hail vs dispatch) is green-only and would be null for two of three services, which would make the unified spine lie about coverage. Both are recoverable from bronze, which is byte-faithful.
+> Both are green-only and have no yellow/fhvhv analogue. Keeping them would make
+> the unified spine imply cross-service coverage that does not exist. No retained
+> artifact measures an `ehail_fee` null rate, so no such rate is published here.
+> Both columns remain recoverable from byte-faithful bronze.
 
-**fhvhv**: 10 dropped: `hvfhs_license_num`, `dispatching_base_num`, `originating_base_num`, `request_datetime`, `on_scene_datetime`, `shared_request_flag`, `shared_match_flag`, `access_a_ride_flag`, `wav_request_flag`, `wav_match_flag`
+**fhvhv**: `hvfhs_license_num`, `dispatching_base_num`, `originating_base_num`,
+`request_datetime`, `on_scene_datetime`, `shared_request_flag`, `shared_match_flag`,
+`access_a_ride_flag`, `wav_request_flag`, `wav_match_flag`
 
 > Base/licence identifiers and the five boolean flags are fhvhv-only and have no yellow/green analogue; request_datetime and on_scene_datetime describe a dispatch lifecycle the street-hail services do not have. Keeping them would add ten columns that are null for two of three services. All ten survive in bronze unchanged.
 
@@ -105,49 +110,16 @@ estimate, but it is a derivation, and DQ rule 5 (fare reconciliation) therefore
 **excludes fhvhv**, where the rule would be tautological and would report a
 meaningless perfect score.
 
-## Measured scale
+## Measured scale and dirtiness
 
-`make count SCOPE=dev`: 36 remote files, footer reads only,
-211.5 s, peak RSS 0.07 GB:
+The generated tables live in [`reports/RESULTS.md`](../reports/RESULTS.md) and
+[`reports/DATA-QUALITY.md`](../reports/DATA-QUALITY.md). They are rendered from
+the JSON artifacts in `reports/`; this data note does not hand-copy those values.
 
-| Service | Rows |
-|---|---:|
-| fhvhv | 243,589,684 |
-| yellow | 48,722,602 |
-| green | 591,375 |
-| **total** | **292,903,661** |
-
-Published numbers are pinned to the **etag set** recorded in `reports/scale.json`
-(36 etags at this scope), not to a date. The city restates months;
-when an etag moves, the manifest re-lands that partition. An unchanged etag skips
-only when the manifest state is terminal (`VERIFIED` or `SKIPPED_UNCHANGED`) **and**
-the expected bronze partition Parquet is present. If the manifest row outlives its
-file, the partition is re-landed.
-
-## Measured dirtiness
-
-`make dq SCOPE=smoke`, 24,240,359 rows checked. Full scorecard in
-[`reports/DATA-QUALITY.md`](../reports/DATA-QUALITY.md). The headline rates:
-
-| Rule | Severity | Fail rate |
-|---|---|---:|
-| `fare_components_reconcile` | WARN | 37.2955% |
-| `passenger_count_not_null` | WARN | 27.8279% |
-| `total_amount_non_negative` | WARN | 1.7020% |
-| `distance_positive_when_fare_positive` | WARN | 0.5513% |
-| `trip_duration_within_bounds` | WARN | 0.2843% |
-| `dropoff_after_pickup` | ERROR | 0.2842% |
-
-And measured directly against the live feed by
-`scripts/probe_ancient_timestamps.py`:
-
-> Of 48,722,602 rows in the twelve yellow 2025 files,
-> **29 (0.000060%) carry a pickup timestamp
-> outside 2025**: 2007-12 (1), 2008-12 (1), 2009-01 (6), 2024-12 (21).
-
-The city's own 2025 files contain trips dated 2007 and 2008. These rows are
-**quarantined, never deleted**; see
-[ADR-0004](../docs/adr/0004-medallion-boundaries-and-unified-schema.md).
+The remote count is pinned to the etag set in `reports/scale.json`. An unchanged
+etag permits a skip only when the manifest state is terminal
+(`VERIFIED` or `SKIPPED_UNCHANGED`) and the expected bronze Parquet file exists.
+If the manifest row outlives its file, the partition is re-landed.
 
 ## The 14 data-quality rules
 

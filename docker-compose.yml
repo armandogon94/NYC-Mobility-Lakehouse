@@ -21,9 +21,11 @@ services:
     healthcheck:
       test:
         - CMD
+        - uv
+        - run
         - python
         - -c
-        - "import sys; sys.exit(0)"
+        - "from pathlib import Path; import duckdb; from cfg.schema import load_scope; scope=load_scope('ci'); sample=Path('/app/data/sample'); assert scope.source == 'sample'; assert all((sample / f'{service}_sample.parquet').is_file() for service in scope.services); con=duckdb.connect(':memory:'); assert con.execute('select 1').fetchone() == (1,); con.close()"
       interval: 10s
       timeout: 5s
       retries: 5

@@ -14,8 +14,8 @@ DIAGRAMS="$ROOT/docs/diagrams"
 CONFIG="$(mktemp -t mermaid-config-XXXXXX.json)"
 trap 'rm -f "$CONFIG"' EXIT
 
-# Neutral theme and a generous width: these diagrams carry MEASURED numbers in their
-# node labels, and a default-width render truncates them.
+# Neutral theme and a generous width prevent long explanatory labels from
+# truncating under the default render.
 cat > "$CONFIG" <<'JSON'
 { "theme": "neutral", "themeVariables": { "fontSize": "14px" } }
 JSON

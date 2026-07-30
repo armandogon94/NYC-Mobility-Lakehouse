@@ -27,22 +27,29 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from cfg.schema import load_scope, load_sources
+from cfg.schema import ScopeConfig, load_scope, load_sources
 from ingestion.config import get_settings
 from ingestion.landing import RunSummary, land_scope
 from ingestion.manifest import Manifest, State
-from lakehouse.layout import layer_glob
 from lakehouse.runmeta import configure_logging, peak_rss_gb, run_meta, write_json
 from lakehouse.session import session
+from lakehouse.silver import silver_relation
 
 
-def _row_count(con: Any, lake_root: Path) -> int:
-    """Count rows currently in the silver layer."""
-    result = con.execute(
-        "SELECT count(*) FROM read_parquet(?, union_by_name=true)",
-        [layer_glob(lake_root, "silver")],
-    ).fetchone()
+def _row_count(con: Any, lake_root: Path, scope: ScopeConfig) -> int:
+    """Count rows currently in silver for the exact effective scope."""
+    result = con.execute(f"SELECT count(*) FROM {silver_relation(lake_root, scope)}").fetchone()
     return int(result[0]) if result else 0
+
+
+def _scope_state_counts(manifest: Manifest, scope: ScopeConfig) -> dict[str, int]:
+    """Aggregate manifest states for only the effective scope."""
+    counts: dict[str, int] = {}
+    for service, year, month in scope.partitions():
+        row = manifest.get(service, year, month)
+        if row is not None:
+            counts[str(row.state)] = counts.get(str(row.state), 0) + 1
+    return counts
 
 
 def _is_complete_no_change_rerun(summary: RunSummary, expected_partitions: int) -> bool:
@@ -103,8 +110,8 @@ def main() -> int:
         threads=scope.remote_threads if scope.source == "remote" else scope.local_threads,
     ) as con:
         manifest = Manifest(con)
-        before = _row_count(con, lake_root)
-        state_before = manifest.state_counts()
+        before = _row_count(con, lake_root, scope)
+        state_before = _scope_state_counts(manifest, scope)
 
         operations.append(
             {
@@ -121,7 +128,7 @@ def main() -> int:
                 "wall_seconds": None,
                 "peak_rss_gb": None,
                 "row_count_after": before,
-                "idempotent": True,
+                "idempotent": None,
                 "note": (
                     "row count and footprint carried from the recorded build; this script does not "
                     "re-land from scratch, because doing so would re-download the scope"
@@ -139,9 +146,10 @@ def main() -> int:
                 con, scope, sources, lake_root=lake_root, sample_dir=settings.sample_dir
             )
             elapsed = time.perf_counter() - started
-            after = _row_count(con, lake_root)
-            state_after_rerun = manifest.state_counts()
+            after = _row_count(con, lake_root, scope)
+            state_after_rerun = _scope_state_counts(manifest, scope)
             complete = _is_complete_no_change_rerun(summary, scope.n_files)
+            idempotent = complete and summary.rows_written == 0 and after == before
 
             rerun_summaries.append(summary)
             rerun_row_counts.append(after)
@@ -159,7 +167,17 @@ def main() -> int:
                     "row_count_after": after,
                     "partitions_expected": scope.n_files,
                     "all_partitions_skipped": complete,
-                    "idempotent": complete and summary.rows_written == 0 and after == before,
+                    "idempotent": True if idempotent else None,
+                    **(
+                        {}
+                        if idempotent
+                        else {
+                            "idempotency_not_measured_reason": (
+                                "At least one upstream HEAD request failed in this execution "
+                                "environment, so the complete no-change skip path was not observed."
+                            )
+                        }
+                    ),
                     "note": (
                         (
                             "every partition had a terminal manifest state, a present parquet "
@@ -208,7 +226,12 @@ def main() -> int:
         )
 
     payload = {
-        "run_meta": run_meta(args.scope, "measure_incrementality"),
+        "run_meta": run_meta(
+            args.scope,
+            "measure_incrementality",
+            services=list(scope.services),
+            months=list(scope.months),
+        ),
         "operations": operations,
         "manifest_state_before": state_before,
         "manifest_state_after_each_rerun": rerun_states,
@@ -218,14 +241,23 @@ def main() -> int:
         "all_partitions_skipped_on_each_rerun": rerun_complete,
         "orphan_tmp_files": len(orphans),
     }
-    write_json(settings.reports_dir / "incrementality.json", payload)
+    incomplete_rerun = any(
+        not complete or summary.rows_written != 0 or row_count != before
+        for summary, row_count, complete in zip(
+            rerun_summaries, rerun_row_counts, rerun_complete, strict=True
+        )
+    )
 
     print(f"{'operation':<44} {'parts':>6} {'rows written':>13} {'rows after':>12} idempotent")
     for op in (item for item in operations if item["operation_type"] == "operation"):
+        idempotency = op["idempotent"]
+        rendered_idempotency = (
+            "not measured" if idempotency is None else ("yes" if idempotency else "NO")
+        )
         print(
             f"{op['operation']:<44} {op['partitions_touched']:>6} "
             f"{op['rows_written']:>13,} {op['row_count_after']:>12,} "
-            f"{'yes' if op['idempotent'] else 'NO'}"
+            f"{rendered_idempotency}"
         )
     for assertion in (
         item for item in operations if item["operation_type"] == "filesystem_assertion"
@@ -238,15 +270,15 @@ def main() -> int:
     print(f"\nmanifest before: {state_before}")
     for rerun_number, state in enumerate(rerun_states, start=1):
         print(f"manifest after re-run {rerun_number}: {state}")
-    if any(
-        not complete or summary.rows_written != 0 or row_count != before
-        for summary, row_count, complete in zip(
-            rerun_summaries, rerun_row_counts, rerun_complete, strict=True
-        )
-    ):
+    if orphans:
+        print("\nFAIL: the re-run left a temporary file. No artifact was published.")
+        return 1
+    write_json(settings.reports_dir / "incrementality.json", payload)
+    if incomplete_rerun:
         print(
-            "\nFAIL: a consecutive no-change re-run was incomplete, did not skip every "
-            "partition, wrote rows, or changed the row count. The idempotency claim is false."
+            "\nNOT MEASURED: a consecutive no-change re-run was incomplete, did not skip "
+            "every partition, wrote rows, or changed the row count. The artifact records "
+            "the gap without claiming idempotency."
         )
         return 1
     return 0

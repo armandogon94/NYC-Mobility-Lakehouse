@@ -1261,7 +1261,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "altair", marker = "extra == 'dash'", specifier = ">=5.5" },
+    { name = "altair", marker = "extra == 'dash'", specifier = "==6.2.2" },
     { name = "dagster", marker = "extra == 'orchestration'", specifier = "==1.13.15" },
     { name = "dagster-dbt", marker = "extra == 'orchestration'", specifier = "==0.29.15" },
     { name = "dagster-webserver", marker = "extra == 'orchestration'", specifier = "==1.13.15" },
@@ -1269,30 +1269,30 @@ requires-dist = [
     { name = "dbt-duckdb", specifier = "==1.10.1" },
     { name = "duckdb", specifier = "==1.5.5" },
     { name = "polars", specifier = "==1.43.0" },
-    { name = "pyarrow", specifier = ">=21.0.0" },
-    { name = "pydantic", specifier = ">=2.11" },
-    { name = "pydantic-settings", specifier = ">=2.10" },
-    { name = "pyyaml", specifier = ">=6.0.2" },
+    { name = "pyarrow", specifier = "==24.0.0" },
+    { name = "pydantic", specifier = "==2.13.4" },
+    { name = "pydantic-settings", specifier = "==2.14.2" },
+    { name = "pyyaml", specifier = "==6.0.3" },
     { name = "streamlit", marker = "extra == 'dash'", specifier = "==1.60.0" },
-    { name = "structlog", specifier = ">=25.4" },
-    { name = "typing-extensions", specifier = ">=4.14" },
+    { name = "structlog", specifier = "==26.1.0" },
+    { name = "typing-extensions", specifier = "==4.16.0" },
 ]
 provides-extras = ["orchestration", "dash"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "detect-secrets", specifier = ">=1.5" },
-    { name = "matplotlib", specifier = ">=3.10" },
-    { name = "mypy", specifier = ">=1.18" },
-    { name = "playwright", specifier = ">=1.55" },
-    { name = "pre-commit", specifier = ">=4.3" },
-    { name = "pytest", specifier = ">=8.4" },
-    { name = "pytest-cov", specifier = ">=6.2" },
-    { name = "pytest-timeout", specifier = ">=2.4" },
-    { name = "ruff", specifier = ">=0.13" },
-    { name = "sqlfluff", specifier = ">=3.4" },
-    { name = "sqlfluff-templater-dbt", specifier = ">=3.4" },
-    { name = "types-pyyaml", specifier = ">=6.0.12" },
+    { name = "detect-secrets", specifier = "==1.5.0" },
+    { name = "matplotlib", specifier = "==3.11.1" },
+    { name = "mypy", specifier = "==1.19.1" },
+    { name = "playwright", specifier = "==1.61.0" },
+    { name = "pre-commit", specifier = "==4.6.1" },
+    { name = "pytest", specifier = "==9.1.1" },
+    { name = "pytest-cov", specifier = "==7.1.0" },
+    { name = "pytest-timeout", specifier = "==2.4.0" },
+    { name = "ruff", specifier = "==0.16.0" },
+    { name = "sqlfluff", specifier = "==4.2.2" },
+    { name = "sqlfluff-templater-dbt", specifier = "==4.2.2" },
+    { name = "types-pyyaml", specifier = "==6.0.12.20260724" },
 ]
 
 [[package]]

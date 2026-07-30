@@ -1,31 +1,57 @@
 {
   "accounting_invariant_holds": true,
-  "dbt_child_peak_rss_gb": 6.8227,
+  "dbt_child_peak_rss_gb": 13.812,
   "mart_rows": {
     "dim_date": 30,
     "dim_zone": 265,
-    "fct_trip": 24171426,
+    "fct_trip": 24171424,
     "mart_congestion_pricing_impact": 41,
     "mart_driver_economics": 6,
     "mart_od_matrix": 389214,
     "mart_service_mix": 3,
     "mart_zone_hour_demand": 87313
   },
-  "parent_peak_rss_gb": 0.1312,
-  "quarantine_rows": 68933,
+  "parent_peak_rss_gb": 0.1435,
+  "partition_scope_holds": true,
+  "partitions_present": [
+    [
+      "fhvhv",
+      2025,
+      6
+    ],
+    [
+      "green",
+      2025,
+      6
+    ],
+    [
+      "yellow",
+      2025,
+      6
+    ]
+  ],
+  "quarantine_rows": 68935,
   "run_meta": {
     "cpu_count": 10,
     "dbt_target": "dev",
-    "generated_at": "2026-07-25T19:47:48+00:00",
-    "git_dirty": false,
-    "git_sha": "128cf36",
+    "generated_at": "2026-07-30T06:20:18+00:00",
+    "git_dirty": true,
+    "git_sha": "bb615be",
     "in_container": false,
+    "months": [
+      "2025-06"
+    ],
     "platform": "Darwin arm64",
     "python": "3.12.13",
-    "run_id": "20260725T194748Z-138679ff",
+    "run_id": "20260730T062018Z-488d44a3",
     "scope": "smoke",
+    "services": [
+      "yellow",
+      "green",
+      "fhvhv"
+    ],
     "stage": "build_marts"
   },
   "silver_rows": 24240359,
-  "wall_seconds": 20.159
+  "wall_seconds": 57.539
 }

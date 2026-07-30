@@ -14,6 +14,7 @@ Usage
 
 from __future__ import annotations
 
+import argparse
 import sys
 from pathlib import Path
 
@@ -21,8 +22,8 @@ import duckdb
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from ingestion.config import get_settings
-from lakehouse.layout import existing_partitions, layer_bytes
+from lakehouse.cli import add_common_args, build_context
+from lakehouse.layout import partition_file, scope_layer_bytes
 from lakehouse.runmeta import run_meta, write_json
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -75,7 +76,7 @@ def catalogue_relation_rows(db_path: Path) -> list[dict[str, object]]:
         con.close()
 
 
-def main() -> int:
+def main(args: argparse.Namespace) -> int:
     """Measure and print the lake footprint.
 
     Returns
@@ -83,10 +84,16 @@ def main() -> int:
     int
         Always 0.
     """
-    settings = get_settings()
-    root = settings.lake_path
+    ctx = build_context(args)
+    settings = ctx.settings
+    root = ctx.lake_root
     payload: dict[str, object] = {
-        "run_meta": run_meta("n/a", "lake_size"),
+        "run_meta": run_meta(
+            ctx.scope.name,
+            "lake_size",
+            services=list(ctx.scope.services),
+            months=list(ctx.scope.months),
+        ),
         "lake_path": str(repository_relative_path(root)),
     }
     layers: dict[str, dict[str, object]] = {}
@@ -94,8 +101,12 @@ def main() -> int:
     print(f"{'layer':<10} {'partitions':>11} {'bytes':>16} {'GB':>9}")
     total = 0
     for layer in LAYERS:
-        size = layer_bytes(root, layer)  # type: ignore[arg-type]
-        parts = existing_partitions(root, layer)  # type: ignore[arg-type]
+        size = scope_layer_bytes(root, layer, ctx.scope)  # type: ignore[arg-type]
+        parts = [
+            key
+            for key in ctx.scope.partitions()
+            if partition_file(root, layer, *key).is_file()  # type: ignore[arg-type]
+        ]
         total += size
         layers[layer] = {"bytes": size, "gb": round(size / GB, 4), "partitions": len(parts)}
         print(f"{layer:<10} {len(parts):>11} {size:>16,} {size / GB:>9.3f}")
@@ -115,4 +126,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    add_common_args(parser)
+    raise SystemExit(main(parser.parse_args()))

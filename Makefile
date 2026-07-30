@@ -72,6 +72,7 @@ count: ## Measure the scope remotely (footers only) -> reports/scale.json
 	$(PY) 01_ingest_bronze.py $(SCOPE_FLAGS) --count-only
 
 ingest: bootstrap ## Stage 01: land bronze through the manifest state machine
+	$(if $(filter full,$(SCOPE)),$(MAKE) guard-full-disk,)
 	$(PY) 01_ingest_bronze.py $(INGEST_FLAGS)
 
 silver: ## Stage 02: conform three drifting sources onto UNIFIED_TRIP_SCHEMA
@@ -84,10 +85,12 @@ marts: ## Stage 04: dbt build (staging -> intermediate -> marts). Runs `dbt deps
 	$(PY) 04_build_marts.py $(SCOPE_FLAGS)
 
 bench: ## Stage 05: published sweep of 3 backends x 10 queries; remote not run
-	$(PY) 05_benchmark.py $(SCOPE_FLAGS)
+	$(PY) 05_benchmark.py $(SCOPE_FLAGS) \
+	  --backends local_parquet_hive,local_parquet_flat,duckdb_native
 
 ablations: ## Stage 05: the six ablations with mechanical verdicts
-	$(PY) 05_benchmark.py $(SCOPE_FLAGS) --ablations all
+	$(PY) 05_benchmark.py $(SCOPE_FLAGS) \
+	  --backends local_parquet_hive,local_parquet_flat,duckdb_native --ablations all
 
 report: ## Stage 06: render README tables + RESULTS.md from reports/*.json
 	$(PY) 06_report.py $(SCOPE_FLAGS)
@@ -95,7 +98,7 @@ report: ## Stage 06: render README tables + RESULTS.md from reports/*.json
 figures: ## Regenerate every figure referenced by the README (never hand-exported)
 	$(PY) scripts/make_figures.py
 
-all: bootstrap ingest silver dq marts report ## The whole pipeline at $(SCOPE)
+all: bootstrap ingest silver dq marts lake-size report ## The whole pipeline at $(SCOPE)
 
 test: ## Full offline test suite
 	uv run pytest -q
@@ -115,7 +118,7 @@ diagrams-check: ## Render every Mermaid source and verify label containment
 	MMDC_BIN='$(MMDC_BIN)' $(PY) scripts/check_diagram_text.py
 
 lake-size: ## Per-layer on-disk footprint
-	$(PY) scripts/lake_size.py
+	$(PY) scripts/lake_size.py $(SCOPE_FLAGS)
 
 dashboard: ## Streamlit read path on the assigned port (never 8501)
 	uv run streamlit run dashboard/app.py \

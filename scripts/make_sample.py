@@ -96,6 +96,12 @@ def main() -> int:
     configure_logging("WARNING")
     settings = get_settings()
     scope = load_scope(args.scope)
+    if len(scope.months) != 1:
+        print(
+            "sample generation requires a one-month scope; a multi-month scope "
+            "would overwrite each service's output with the final month"
+        )
+        return 2
     sources = load_sources()
     sample_dir = settings.sample_dir
     sample_dir.mkdir(parents=True, exist_ok=True)

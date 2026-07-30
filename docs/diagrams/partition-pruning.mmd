@@ -1,16 +1,16 @@
 %%{init: {'htmlLabels': false, 'fontFamily': 'arial, helvetica, sans-serif', 'flowchart': {'htmlLabels': false, 'padding': 16, 'nodeSpacing': 60, 'rankSpacing': 70, 'useMaxWidth': true}}}%%
 flowchart TD
-    pred["WHERE service='fhvhv'<br/>AND year=2025<br/>AND month=06"]
+    pred["WHERE service and<br/>month match the<br/>selected scope"]
     subgraph lake[" "]
         direction TB
-        f1["service=yellow/<br/>year=2025/<br/>month=06"]:::pruned
-        f2["service=green/<br/>year=2025/<br/>month=06"]:::pruned
-        f3["service=fhvhv/<br/>year=2025/<br/>month=06"]:::kept
+        f1["nonmatching service<br/>partition"]:::pruned
+        f2["another nonmatching<br/>service partition"]:::pruned
+        f3["matching service-month<br/>partition"]:::kept
     end
     pred --> f3
     f3 --> rg["inside the surviving<br/>file:<br/>row-group min/max on<br/>pickup_ts"]
-    rg --> out["files scanned: 1 of 3<br/>MEASURED delta: -3.4 ms<br/>95% CI -4.4 to -2.4 ms<br/>verdict: WIN"]
-    note["silver partitions<br/>Ablation A1 measured a<br/>WIN at this scope.<br/>The value of pruning<br/>remains a function of<br/>partition count:<br/>at SCOPE=full the same<br/>predicate would prune<br/>159 files to 1,<br/>but that scope has<br/>not been run."]
+    rg --> out["measured query improved<br/>at the published scope<br/>see generated Table 3<br/>for estimate and interval"]
+    note["What this does not support:<br/>a full-scope result or a<br/>hardware-general claim.<br/>The configured full scope<br/>has not been run."]
     out -.-> note
     classDef pruned fill:#eeeeee,stroke:#bbbbbb,color:#999999
     classDef kept stroke-width:3px

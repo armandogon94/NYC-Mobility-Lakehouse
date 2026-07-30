@@ -81,6 +81,8 @@ class ScopeConfig(_Frozen):
     @field_validator("months")
     @classmethod
     def _months_well_formed(cls, v: tuple[str, ...]) -> tuple[str, ...]:
+        if not v:
+            raise ValueError("months must contain at least one value")
         bad = [m for m in v if not _MONTH_RE.match(m)]
         if bad:
             raise ValueError(f"months must be zero-padded YYYY-MM; offending values: {bad}")
@@ -92,7 +94,7 @@ class ScopeConfig(_Frozen):
     @classmethod
     def _services_nonempty(cls, v: tuple[Service, ...]) -> tuple[Service, ...]:
         if not v:
-            raise ValueError("services must not be empty")
+            raise ValueError("services must contain at least one value")
         if len(set(v)) != len(v):
             raise ValueError("services contains duplicates")
         return v

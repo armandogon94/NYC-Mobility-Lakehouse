@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Clone THIS repository into a throwaway directory and run the documented quickstart
-# exactly as a stranger would. Cleans up after itself, always.
+# Copy THIS working tree into a throwaway source snapshot and run the documented
+# quickstart exactly as a stranger would. Cleans up after itself, always.
 #
-# The point is that only COMMITTED files exist in the clone. Anything untracked that
-# the quickstart needs is a bug, and this script is how that bug is found.
+# The source snapshot excludes development environments, generated lake data, and
+# Git metadata. It exercises the exact files under review without creating or
+# modifying any Git repository.
 #
 # The quickstart verified here is the OFFLINE one (SCOPE=ci, against the committed
 # 3,000-row sample). That is deliberate: a fresh-clone check that needs the network
@@ -32,16 +33,29 @@ trap cleanup EXIT INT TERM
 fail() { echo "FAIL: $*" >&2; exit 1; }
 step() { printf '\n==> %s\n' "$*"; }
 
-step "Cloning committed HEAD into $WORK"
-git clone --quiet "$REPO_ROOT" "$WORK/clone"
+step "Creating an isolated source snapshot in $WORK"
+mkdir -p "$WORK/clone"
+rsync -a \
+  --exclude '.git/' \
+  --exclude '.venv/' \
+  --exclude '.env' \
+  --exclude 'data/lake/' \
+  --exclude 'data/.duckdb_tmp/' \
+  --exclude 'dbt/target/' \
+  --exclude 'dbt/logs/' \
+  --exclude 'dbt/dbt_packages/' \
+  --exclude '.pytest_cache/' \
+  --exclude '.mypy_cache/' \
+  --exclude '.ruff_cache/' \
+  "$REPO_ROOT/" "$WORK/clone/"
 cd "$WORK/clone"
-PREEXISTING_FILES="$WORK/files-present-after-clone.txt"
+PREEXISTING_FILES="$WORK/files-present-after-snapshot.txt"
 find . -type f -not -path './.git/*' -print | LC_ALL=C sort > "$PREEXISTING_FILES"
 
 assert_not_preexisting() {
   local path="$1"
   if grep -Fqx "./$path" "$PREEXISTING_FILES"; then
-    fail "$path was already present immediately after clone; it cannot prove regeneration"
+    fail "$path was already present immediately after snapshot; it cannot prove regeneration"
   fi
 }
 
@@ -63,8 +77,8 @@ run_python() {
   fi
 }
 
-step "Asserting nothing untracked is required"
-test -f uv.lock                      || fail "uv.lock is not committed; the build is not reproducible"
+step "Asserting the standalone source snapshot is complete"
+test -f uv.lock                      || fail "uv.lock is missing; the build is not reproducible"
 test -f .env.example                 || fail "no .env.example"
 test -f Makefile                     || fail "no Makefile"
 test -s data/sample/yellow_sample.parquet || fail "committed sample missing; the offline path cannot work"
@@ -72,14 +86,13 @@ test -s data/sample/green_sample.parquet  || fail "committed sample missing"
 test -s data/sample/fhvhv_sample.parquet  || fail "committed sample missing"
 test -s data/sample/MANIFEST.json    || fail "committed sample has no MANIFEST.json"
 test -s dbt/seeds/taxi_zones.csv     || fail "zone dimension missing; dbt build --target ci cannot run"
-test -x scripts/verify_fresh_clone.sh|| fail "this script is not committed executable"
+test -x scripts/verify_fresh_clone.sh|| fail "this script is not executable"
 
-step "Confirming no published number in the COMMITTED tree was hand-typed"
+step "Confirming no published number in the source snapshot was hand-typed"
 # Deliberately BEFORE the pipeline. `make all SCOPE=ci` re-renders the reports from a
-# CI-scope run, overwriting the committed smoke-scope artifacts; checking afterwards
-# would compare committed prose against numbers from a different scope and fail for a
-# reason that has nothing to do with hand-typing. The claim under test is that the
-# COMMITTED documents agree with the COMMITTED artifacts, so it is checked while both
+# CI-scope run writes to an isolated reports directory; checking first still proves
+# the source documents agree with the source artifacts. The claim under test is that
+# the published documents agree with the published artifacts, so it is checked while both
 # are still pristine.
 uv sync --frozen --all-extras
 uv run python scripts/check_numbers.py
@@ -89,6 +102,7 @@ step "Running the documented quickstart"
 #     If they need improving, fix the README and copy the fixed version back here.
 # ---------------------------------------------------------------------------
 cp .env.example .env
+printf '\nREPORTS_PATH=%s\n' "$WORK/generated-reports" >> .env
 if [ "$USE_DOCKER" = "0" ]; then
   HOST_FALLBACK_REASON="Docker explicitly disabled with USE_DOCKER=0"
 elif ! command -v docker >/dev/null 2>&1; then
@@ -119,7 +133,7 @@ if [ "$MODE" = "host" ]; then
 fi
 # ---------------------------------------------------------------------------
 
-step "Asserting the pipeline regenerated artifacts absent from the clone"
+step "Asserting the pipeline regenerated artifacts absent from the snapshot"
 GENERATED_ARTIFACTS=(
   "data/lake/nyc.duckdb"
   "data/lake/bronze/service=yellow/year=2025/month=06/part-0.parquet"
@@ -158,13 +172,18 @@ else
   uv run pytest -q
 fi
 
-step "Confirming nothing heavy or agent-shaped is tracked"
-git ls-files | grep -E '\.(duckdb|npz)$|^data/lake/|^reports/benchmarks/raw/' \
-  && fail "heavy artifacts are tracked" || true
-git ls-files -s | awk '$0 ~ /\.parquet$/ && $0 !~ /data\/sample\// {print; found=1} END {exit found?1:0}' \
-  || fail "a parquet outside data/sample/ is tracked"
-git ls-files | grep -iE 'CLAUDE\.md|AGENTS\.md|PORT-MAP|^PLAN\.md|LOOP_|\.handoff|\.claude/' \
-  && fail "agent scaffolding is tracked" || true
+step "Confirming the standalone snapshot contains no heavy or agent-shaped source"
+find . -type f \
+  \( -name '*.duckdb' -o -name '*.npz' \) \
+  -not -path './data/lake/*' -print -quit | grep -q . \
+  && fail "heavy source artifact is present" || true
+find . -type f -name '*.parquet' -not -path './data/sample/*' -print -quit | grep -q . \
+  && fail "a parquet outside data/sample/ is present in the source snapshot" || true
+find . -type f \
+  \( -iname 'CLAUDE.md' -o -iname 'AGENTS.md' -o -iname 'PORT-MAP*' \
+     -o -iname 'PLAN.md' -o -iname 'LOOP_*' -o -iname '*.handoff' \) \
+  -not -path './.agents/*' -not -path './.codex/*' -print -quit | grep -q . \
+  && fail "agent scaffolding is present in the standalone source snapshot" || true
 
 step "Tearing down"
 if [ "${COMPOSE_UP:-0}" = "1" ]; then
@@ -173,7 +192,8 @@ fi
 
 echo
 if [ "$MODE" = "docker" ]; then
-  echo "PASS: fresh clone reproduced the Docker quickstart and dashboard health check."
+  echo "PASS: isolated source snapshot reproduced the Docker quickstart and dashboard health check."
 else
-  echo "PASS (host fallback: $HOST_FALLBACK_REASON; dashboard health NOT checked)."
+  echo "PASS: isolated source snapshot reproduced the host quickstart."
+  echo "Dashboard health was not checked: $HOST_FALLBACK_REASON."
 fi

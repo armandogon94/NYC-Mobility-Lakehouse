@@ -6,8 +6,9 @@
 
 Spec research observed an unpublished request-rate limit on
 `d37ci6vzurychx.cloudfront.net`: after roughly 50–60 rapid range or HEAD
-requests, **every** request returned `HTTP 403` with a 919-byte CloudFront
-`Request blocked.` body, *including files that succeeded seconds earlier*.
+requests, **every** request returned `HTTP 403` with a CloudFront
+`Request blocked.` body, *including files that succeeded seconds earlier*. The
+response-body byte size was not retained as a repository measurement.
 That approximate threshold is a planning input and was not measured by a
 recorded run in this repository.
 

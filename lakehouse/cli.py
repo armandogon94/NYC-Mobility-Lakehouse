@@ -126,14 +126,18 @@ def build_context(args: argparse.Namespace) -> StageContext:
         unknown = [s for s in wanted if s not in scope.services]
         if unknown:
             raise ValueError(f"--services {unknown} not in scope {scope_name!r}: {scope.services}")
-        scope = scope.model_copy(update={"services": wanted})
+        scope = ScopeConfig.model_validate({**scope.model_dump(), "services": wanted})
+    elif args.services is not None:
+        scope = ScopeConfig.model_validate({**scope.model_dump(), "services": ()})
 
     if args.months:
         wanted_m = tuple(m.strip() for m in args.months.split(",") if m.strip())
         unknown_m = [m for m in wanted_m if m not in scope.months]
         if unknown_m:
             raise ValueError(f"--months {unknown_m} not in scope {scope_name!r}")
-        scope = scope.model_copy(update={"months": wanted_m})
+        scope = ScopeConfig.model_validate({**scope.model_dump(), "months": wanted_m})
+    elif args.months is not None:
+        scope = ScopeConfig.model_validate({**scope.model_dump(), "months": ()})
 
     return StageContext(
         scope=scope,

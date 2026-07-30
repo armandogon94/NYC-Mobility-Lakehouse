@@ -23,14 +23,14 @@ and landing is one file per invocation through a manifest.
 
 | Question | Cost | Bytes downloaded |
 |---|---|---|
-| Row count, 3 files (`SCOPE=smoke`) | 11.7 s | footers only |
+| Row count, smoke scope | not measured in the retained scale artifact | footers only |
 | Row count, 36 files (`SCOPE=dev`), 292,903,661 rows | 211.5 s | footers only |
 | Out-of-year pickup timestamps across 12 yellow 2025 files | 204.4 s | one column |
 | Peak RSS for the 36-file count | **0.07 GB** | n/a |
 
-Counting 292.9 million rows across 36 remote files cost 211 seconds and 0.07 GB
-of memory. The same answer by download would have cost roughly 7 GB of transfer
-and the disk to hold it, for a number that was never going to be looked at twice.
+The retained dev-scope artifact records the remote row count, file count,
+wall-clock, and peak RSS shown above. A bulk download comparison was not measured,
+so this decision does not claim a transfer-speed advantage.
 
 ## Consequences
 

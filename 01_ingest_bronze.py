@@ -5,9 +5,9 @@ Two modes, one stage, because both are the same question asked of the same remot
 files:
 
 ``--count-only``
-    Read only Parquet footers and write ``reports/scale.json``. Downloads
-    nothing. This is ``make count``, and it is the **only** writer of a published
-    row count anywhere in the repo.
+    Read Parquet footer ranges and write ``reports/scale.json`` without landing
+    complete source files. This is ``make count``, and it is the **only** writer
+    of a published remote row count anywhere in the repo.
 
 default
     Land each partition into ``data/lake/bronze/`` through the manifest state
@@ -37,11 +37,12 @@ from __future__ import annotations
 
 import argparse
 
+from cfg.schema import ScopeConfig
 from ingestion.landing import land_scope
-from ingestion.manifest import Manifest
+from ingestion.manifest import Manifest, State
 from ingestion.scale import measure_scope, write_scale
 from lakehouse.cli import add_common_args, build_context, fmt_int
-from lakehouse.layout import layer_bytes
+from lakehouse.layout import scope_layer_bytes
 from lakehouse.runmeta import peak_rss_gb
 from lakehouse.session import session
 
@@ -57,16 +58,18 @@ def main(args: argparse.Namespace) -> int:
     Returns
     -------
     int
-        Process exit code. 0 on success; 0 also when a run stops cleanly at the
-        file cap or in the WAF penalty box, because both are designed outcomes
-        and the manifest makes the next session resume.
+        Process exit code. A capped, rate-limited, or failed run returns nonzero
+        after preserving resumable manifest state, so a chained pipeline cannot
+        publish a partial scope.
     """
     ctx = build_context(args)
     scope = ctx.scope
     if args.max_files is not None:
-        scope = scope.model_copy(update={"max_files_per_run": args.max_files})
+        scope = ScopeConfig.model_validate(
+            {**scope.model_dump(), "max_files_per_run": args.max_files}
+        )
     if args.http_sleep is not None:
-        scope = scope.model_copy(update={"http_sleep_s": args.http_sleep})
+        scope = ScopeConfig.model_validate({**scope.model_dump(), "http_sleep_s": args.http_sleep})
 
     if args.count_only:
         if ctx.dry_run:
@@ -123,7 +126,7 @@ def main(args: argparse.Namespace) -> int:
     print(
         f"landed {summary.partitions_touched} partition(s), "
         f"{fmt_int(summary.rows_written)} rows written, "
-        f"bronze on disk {layer_bytes(ctx.lake_root, 'bronze') / 1024**3:.2f} GB, "
+        f"bronze in scope {scope_layer_bytes(ctx.lake_root, 'bronze', scope) / 1024**3:.2f} GB, "
         f"peak RSS {peak_rss_gb():.2f} GB"
     )
     print("manifest state: " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
@@ -139,6 +142,10 @@ def main(args: argparse.Namespace) -> int:
         print(
             f"stopped cleanly at max_files_per_run={scope.max_files_per_run}. Re-run to continue."
         )
+    failed = any(result.state is State.FAILED for result in summary.results)
+    if summary.rate_limited or summary.hit_file_cap or failed:
+        print("run is resumable but incomplete; downstream stages must not continue")
+        return 2
     return 0
 
 
@@ -150,7 +157,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--count-only",
         action="store_true",
-        help="footer-only remote count; writes reports/scale.json and downloads nothing",
+        help="footer-range remote count; writes reports/scale.json without landing source files",
     )
     parser.add_argument(
         "--no-probe",

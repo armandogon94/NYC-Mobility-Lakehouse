@@ -95,6 +95,20 @@ def test_months_cannot_widen_a_scope():
         build_context(_args(["--scope", "ci", "--months", "2019-01"]))
 
 
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--scope", "ci", "--services", "yellow,yellow"],
+        ["--scope", "ci", "--months", "2025-06,2025-06"],
+        ["--scope", "ci", "--services", ","],
+        ["--scope", "ci", "--months", ","],
+    ],
+)
+def test_scope_overrides_reject_duplicate_or_empty_values(argv):
+    with pytest.raises(ValueError, match="duplicate|at least one"):
+        build_context(_args(argv))
+
+
 def test_context_exposes_the_paths_a_stage_writes_to():
     ctx = build_context(_args(["--scope", "ci"]))
 

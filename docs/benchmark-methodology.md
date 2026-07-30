@@ -130,15 +130,14 @@ published summary: Docker Desktop for Mac routes bind-mount I/O through a
 virtualization layer whose throughput is a fraction of host-native
 ([ADR-0007](adr/0007-benchmarks-run-on-host-not-in-docker.md)).
 
-Published numbers were measured on: MacBook Pro, Apple Silicon, 10 cores
-(4 performance + 6 efficiency), 32 GB RAM, host-native, DuckDB 1.5.5, Python 3.12.13.
+Published numbers were measured on a host-native Apple Silicon MacBook Pro.
+DuckDB and Python versions are recorded in the committed run artifacts.
 
 ## Raw data
 
-Every trial is appended as one JSON line to
-`reports/benchmarks/raw/trials_<run_id>.jsonl` and **nothing is ever overwritten**, so
-any aggregate in `summary.json` can be recomputed from the raw record.
-`summary.json` records the exact raw path, SHA-256, line count, and trials run id.
-The 539-line, 188 KB raw file behind the published summary is explicitly
-unignored for commit; all other raw files remain ignored so exploratory runs do
-not grow the repository without bound.
+Every trial is appended as one JSON line to a run-specific
+`reports/benchmarks/raw/trials_<run_id>.jsonl`. Completed publication runs atomically
+replace `reports/benchmarks/published_trials.jsonl`; interruption cannot expose a
+partial stable snapshot. `summary.json` records its exact path, SHA-256, line count,
+and trials run id, so every aggregate can be recomputed. Run-specific exploratory
+logs remain ignored so they do not grow the repository without bound.

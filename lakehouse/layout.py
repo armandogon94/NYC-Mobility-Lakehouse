@@ -16,7 +16,10 @@ lexicographic directory listing is also chronological.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from cfg.schema import ScopeConfig
 
 Layer = Literal["bronze", "silver", "gold"]
 
@@ -142,6 +145,30 @@ def layer_glob(lake_root: Path, layer: Layer) -> str:
         A ``**`` glob suitable for ``read_parquet(..., hive_partitioning=true)``.
     """
     return str(layer_dir(lake_root, layer) / "**" / "*.parquet")
+
+
+def missing_scope_partitions(
+    lake_root: Path, layer: Layer, scope: ScopeConfig
+) -> list[tuple[str, int, int]]:
+    """Return configured partitions whose published file is absent."""
+    return [
+        key for key in scope.partitions() if not partition_file(lake_root, layer, *key).is_file()
+    ]
+
+
+def scope_layer_bytes(lake_root: Path, layer: Layer, scope: ScopeConfig) -> int:
+    """Return all bytes inside the effective scope's partition directories.
+
+    Silver source-digest sidecars are part of the layer footprint. Counting only
+    ``part-0.parquet`` would understate storage whenever those integrity records
+    exist.
+    """
+    return sum(
+        path.stat().st_size
+        for key in scope.partitions()
+        for path in partition_dir(lake_root, layer, *key).glob("*")
+        if path.is_file()
+    )
 
 
 def existing_partitions(lake_root: Path, layer: Layer) -> list[tuple[str, int, int]]:

@@ -4,8 +4,8 @@
 # Docker Desktop for Mac routes bind-mount I/O through a virtualization layer
 # whose throughput is a fraction of host-native. A storage-layout benchmark run
 # here would produce numbers that are both bad and unreproducible on Linux.
-# 05_benchmark.py detects /.dockerenv, prints a banner, and tags every trial
-# environment=container so it can never reach a published summary.
+# 05_benchmark.py detects /.dockerenv and refuses before creating benchmark
+# output.
 # See docs/adr/0007-benchmarks-run-on-host-not-in-docker.md
 #
 # This image exists to prove the pipeline is CORRECT from a clean environment,
@@ -60,11 +60,14 @@ VOLUME ["/app/data/lake"]
 
 EXPOSE 3260
 
-# Healthy = the catalogue is openable. Deliberately not "the process is running":
-# a container that is up but whose lake is corrupt is not healthy.
+# Healthy means the pinned runtime imports, offline CI scope, committed fixtures,
+# and an in-memory DuckDB query all work before the pipeline is invoked.
 HEALTHCHECK --interval=15s --timeout=10s --start-period=20s --retries=5 \
-  CMD python -c "import duckdb,os,sys; p=os.environ['LAKE_PATH']+'/nyc.duckdb'; \
-sys.exit(0 if not os.path.exists(p) else (0 if duckdb.connect(p, read_only=True) else 1))" \
+  CMD uv run python -c "from pathlib import Path; import duckdb; \
+from cfg.schema import load_scope; s=load_scope('ci'); p=Path('/app/data/sample'); \
+assert s.source == 'sample'; assert all((p / f'{x}_sample.parquet').is_file() \
+for x in s.services); c=duckdb.connect(':memory:'); \
+assert c.execute('select 1').fetchone() == (1,); c.close()" \
   || exit 1
 
 ENTRYPOINT ["/app/entrypoint.sh"]

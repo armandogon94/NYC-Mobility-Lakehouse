@@ -58,7 +58,8 @@ class Rule:
         year and month, because rule 1 needs to know what month the file claims to
         be.
     grain
-        ``row`` rules evaluate per row; ``partition`` rules aggregate.
+        ``row`` rules evaluate directly per row. ``window`` rules evaluate per
+        row after the engine attaches a partition-level window value.
     """
 
     rule_id: str
@@ -180,7 +181,10 @@ def _passenger_count_not_null(_year: int, _month: int) -> str:
 
 
 def _pu_location_id_in_zone_dim(_year: int, _month: int) -> str:
-    """The pickup zone resolves against the 265-row TLC dimension.
+    """The pickup zone id lies inside the TLC dimension's numeric id range.
+
+    This is a range check, not a join. It does not prove that every integer in
+    the interval is present in the loaded dimension.
 
     Parameters
     ----------
@@ -196,7 +200,10 @@ def _pu_location_id_in_zone_dim(_year: int, _month: int) -> str:
 
 
 def _do_location_id_in_zone_dim(_year: int, _month: int) -> str:
-    """The dropoff zone resolves against the 265-row TLC dimension.
+    """The dropoff zone id lies inside the TLC dimension's numeric id range.
+
+    This is a range check, not a join. It does not prove that every integer in
+    the interval is present in the loaded dimension.
 
     Parameters
     ----------
@@ -302,11 +309,12 @@ def _null_by_construction_contract(_year: int, _month: int) -> str:
 
 
 def _trip_id_unique_within_partition(_year: int, _month: int) -> str:
-    """Partition-grain rule: no two rows share a natural key.
+    """Window-grain rule: no two rows share a conformed row fingerprint.
 
-    Because ``trip_id`` hashes the natural key rather than a row number, a failure
-    here is a genuine duplicate trip record upstream. The expression returns the
-    number of *surplus* rows, which the engine treats as ``rows_failed``.
+    Every row in a repeated fingerprint group fails. This lets the scorecard,
+    quarantine table, and clean marts use the same boundary. A repeated
+    fingerprint proves repeated conformed content, not a publisher-assigned
+    duplicate identifier.
 
     Parameters
     ----------
@@ -316,9 +324,9 @@ def _trip_id_unique_within_partition(_year: int, _month: int) -> str:
     Returns
     -------
     str
-        A SQL aggregate expression.
+        SQL predicate, true only for a singleton fingerprint group.
     """
-    return "count(*) - count(DISTINCT trip_id)"
+    return "_trip_id_group_size = 1"
 
 
 #: Every rule, keyed by id. The order matches cfg/dq_rules.yaml, and
@@ -344,7 +352,7 @@ RULES: Final[dict[str, Rule]] = {
     ),
     "service_value_in_enum": Rule("service_value_in_enum", _service_value_in_enum),
     "trip_id_unique_within_partition": Rule(
-        "trip_id_unique_within_partition", _trip_id_unique_within_partition, grain="partition"
+        "trip_id_unique_within_partition", _trip_id_unique_within_partition, grain="window"
     ),
     "null_by_construction_contract": Rule(
         "null_by_construction_contract", _null_by_construction_contract
@@ -365,8 +373,7 @@ def predicate(rule_id: str, year: int, month: int) -> str:
     Returns
     -------
     str
-        SQL that is TRUE for a good row (or, at partition grain, an aggregate
-        expression returning the number of failing rows).
+        SQL that is TRUE for a good row.
 
     Raises
     ------
@@ -398,8 +405,6 @@ def failure_expression(rule_id: str, year: int, month: int) -> str:
         A SQL aggregate expression yielding the failure count for the partition.
     """
     rule = RULES[rule_id]
-    if rule.grain == "partition":
-        return rule.predicate(year, month)
     # coalesce(): an unhandled NULL would evaluate to NULL and be counted as
     # "not a failure", which is precisely how a DQ report ends up reporting zero
     # problems on dirty data.

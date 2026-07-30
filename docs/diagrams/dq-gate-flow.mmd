@@ -1,13 +1,11 @@
 %%{init: {'htmlLabels': false, 'fontFamily': 'arial, helvetica, sans-serif', 'flowchart': {'htmlLabels': false, 'padding': 16, 'nodeSpacing': 60, 'rankSpacing': 70, 'useMaxWidth': true}}}%%
 flowchart TB
-    s[("silver<br/>partition")] --> fan["14-rule evaluation<br/>dq/rules.py:<br/>pure predicates,<br/>one scan"]
-    fan --> sev{"severity?"}
-    sev -->|WARN| rec[("gold.fct_data_quality<br/>rule × service ×<br/>partition<br/>fail_rate · run_id ·<br/>git_sha")]
+    s[("silver<br/>partition")] --> fan["configured-rule evaluation<br/>dq/rules.py:<br/>pure predicates,<br/>one scan"]
+    fan --> rec[("gold.fct_data_quality<br/>rule × service ×<br/>partition<br/>fail_rate · run_id ·<br/>git_sha")]
     rec --> cont["build continues"]
-    sev -->|ERROR| q[("gold.quarantine_trip<br/>routed, NEVER deleted")]
-    q --> mark["partition marked failed"]
-    mark --> thr{"partition fail_rate<br/>above<br/>cfg/dq_rules.yaml<br/>threshold?"}
-    thr -->|yes| halt["BUILD HALTS"]
+    fan -->|row fails any ERROR rule| q[("gold.quarantine_trip<br/>routed, NEVER deleted")]
+    rec --> thr{"ERROR fail_rate<br/>above configured<br/>threshold?"}
+    thr -->|yes| halt["BUILD HALTS<br/>unless measured with<br/>--no-gate"]
     thr -->|no| cont
     inv{{"accounting invariant,<br/>asserted in tests:<br/>count fct_trip +<br/>count quarantine_trip ==<br/>count silver"}}
     q --- inv

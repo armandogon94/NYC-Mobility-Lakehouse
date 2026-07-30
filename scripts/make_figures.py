@@ -66,15 +66,16 @@ def figure_dq(reports: Path, out: Path) -> Path | None:
     fig, ax = plt.subplots(figsize=(9, 0.42 * len(rows) + 2), dpi=160)
     labels = [r["rule_id"] for r in rows]
     values = [float(r["fail_rate"]) * 100 for r in rows]
+    highest = rows[-1]["rule_id"]
     colours = [WARN if str(r["severity"]) == "error" else ACCENT for r in rows]
     ax.barh(labels, values, color=colours, height=0.6)
     ax.set_xscale("log")
     for index, value in enumerate(values):
-        ax.text(value * 1.15, index, f"{value:.4f}%", va="center", fontsize=8, color=INK)
+        rendered = f"{value:.6f}%" if value < 0.001 else f"{value:.4f}%"
+        ax.text(value * 1.15, index, rendered, va="center", fontsize=8, color=INK)
     style(
         ax,
-        f"Measured DQ fail rate per rule, SCOPE={dq['run_meta']['scope']}, "
-        f"{dq['rows_checked']:,} rows checked",
+        f"{highest} has the highest observed fail rate",
         "fail rate (%, log scale)",
         "",
     )
@@ -83,9 +84,9 @@ def figure_dq(reports: Path, out: Path) -> Path | None:
     fig.text(
         0.01,
         0.01,
-        "Rules with a zero fail rate are omitted. Orange = ERROR severity (quarantined), "
-        "blue = WARN (recorded, kept). Log scale because the real rates span "
-        "0.0001% to 37%.",
+        f"Census of SCOPE={dq['run_meta']['scope']}; zero-failure rules are omitted. "
+        "Orange = ERROR and blue = WARN. What this does not support: between-month "
+        "uncertainty was not measured because only the built scope was evaluated.",
         fontsize=7,
         color=MUTED,
     )
@@ -97,7 +98,7 @@ def figure_dq(reports: Path, out: Path) -> Path | None:
 
 
 def figure_threads(reports: Path, out: Path) -> Path | None:
-    """Ablation A6: thread scaling, with the CI drawn as an error bar."""
+    """Ablation A6: delta from one thread with bootstrap CI error bars."""
     bench = load(reports, "benchmarks/summary.json")
     if not bench:
         return None
@@ -106,37 +107,46 @@ def figure_threads(reports: Path, out: Path) -> Path | None:
         return None
     rows.sort(key=lambda r: int(r["threads"] or 1))
     threads = [int(r["threads"] or 1) for r in rows]
-    medians = [float(r["median_ms"]) for r in rows]
+    control = next(row for row in rows if row["is_control"])
+    control_median = float(control["median_ms"])
     fig, ax = plt.subplots(figsize=(7, 4), dpi=160)
-    ax.plot(threads, medians, marker="o", color=ACCENT, linewidth=1.6)
-    for row, x, y in zip(rows, threads, medians, strict=True):
-        if row["ci_low"] is None:
-            continue
-        ax.annotate(
-            f"{row['verdict']}",
-            (x, y),
-            textcoords="offset points",
-            xytext=(0, -14),
-            fontsize=7,
-            color=MUTED,
-            ha="center",
-        )
-    ideal = [medians[0] / n * threads[0] for n in threads]
-    ax.plot(threads, ideal, linestyle=":", color=MUTED, linewidth=1.2, label="perfect scaling")
+    ax.axhline(0.0, color=MUTED, linewidth=1.0, linestyle=":")
+    ax.scatter([threads[0]], [0.0], color=ACCENT, zorder=3, label="one-thread control")
+    variant_rows = [row for row in rows if not row["is_control"]]
+    variant_threads = [int(row["threads"]) for row in variant_rows]
+    variant_deltas = [float(row["delta_ms"]) for row in variant_rows]
+    lower = [float(row["delta_ms"]) - float(row["ci_low"]) for row in variant_rows]
+    upper = [float(row["ci_high"]) - float(row["delta_ms"]) for row in variant_rows]
+    ax.errorbar(
+        variant_threads,
+        variant_deltas,
+        yerr=[lower, upper],
+        marker="o",
+        color=ACCENT,
+        linewidth=1.4,
+        capsize=4,
+        label="median delta with bootstrap CI",
+    )
     ax.set_xticks(threads)
     ax.legend(fontsize=8, frameon=False)
+    verdicts = {str(row["verdict"]) for row in variant_rows}
+    finding = (
+        "Every tested thread increase beat the one-thread control"
+        if verdicts == {"WIN"}
+        else "Thread-count changes produced mixed measured outcomes"
+    )
     style(
         ax,
-        "Ablation A6: thread scaling of a full-scan aggregate (measured)",
+        finding,
         "DuckDB threads",
-        "median wall time (ms)",
+        "median wall-time delta vs one thread (ms)",
     )
     fig.text(
         0.01,
         0.01,
-        "The reference machine has 4 performance + 6 efficiency cores. Scaling was "
-        "PREDICTED to flatten after 4; it did not fully. Every point's 95% CI excludes "
-        "zero, so all four are WIN. Published as measured.",
+        f"Intervals are bootstrap CIs for each latency delta against the measured "
+        f"one-thread median of {control_median:.3f} ms. What this does not support: "
+        "a hardware-general scaling claim; this is one host and one query.",
         fontsize=7,
         color=MUTED,
     )
@@ -153,18 +163,35 @@ def figure_verdicts(reports: Path, out: Path) -> Path | None:
     if not bench or not bench.get("verdict_counts"):
         return None
     counts = bench["verdict_counts"]
-    order = [v for v in ("WIN", "NULL", "REGRESSION") if v in counts]
+    order = ["WIN", "NULL", "REGRESSION"]
     colours = {"WIN": ACCENT, "NULL": MUTED, "REGRESSION": WARN}
     fig, ax = plt.subplots(figsize=(6, 3.2), dpi=160)
-    ax.bar(order, [counts[v] for v in order], color=[colours[v] for v in order], width=0.55)
-    for index, name in enumerate(order):
-        ax.text(index, counts[name] + 0.08, str(counts[name]), ha="center", fontsize=10, color=INK)
-    style(ax, "Ablation verdicts, assigned mechanically from the 95% CI", "", "rows")
+    plotted = [int(counts.get(value, 0)) for value in order]
+    ax.bar(order, plotted, color=[colours[v] for v in order], width=0.55)
+    for index, _name in enumerate(order):
+        ax.text(
+            index,
+            plotted[index] + 0.08,
+            str(plotted[index]),
+            ha="center",
+            fontsize=10,
+            color=INK,
+        )
+    comparisons = sum(plotted)
+    families = len({row["ablation"] for row in bench["ablations"]})
+    style(
+        ax,
+        f"Measured comparisons produced {plotted[0]} wins, {plotted[2]} regressions, "
+        f"and {plotted[1]} nulls",
+        "",
+        "variant comparisons",
+    )
     fig.text(
         0.01,
         0.01,
-        "A NULL verdict is a passing outcome. Zero NULLs across six ablations would be "
-        "evidence of a broken protocol rather than of skill.",
+        f"{comparisons} variant comparisons across {families} ablation families. "
+        "What this does not support: that every tuning helps, or a multiplicity-adjusted "
+        "claim across the full comparison set.",
         fontsize=7,
         color=MUTED,
     )
@@ -181,8 +208,8 @@ def main() -> int:
     Returns
     -------
     int
-        0 always; a figure whose artifact is missing is skipped with a message
-        rather than drawn from nothing.
+        0 only when every required figure is written; 1 when any required
+        artifact or plottable series is missing.
     """
     settings = get_settings()
     reports = settings.reports_dir
@@ -195,14 +222,19 @@ def main() -> int:
         ("ablation verdicts", figure_verdicts),
     )
     written = 0
+    missing: list[str] = []
     for label, builder in builders:
         path = builder(reports, out)
         if path is None:
             print(f"skip  {label}: the artifact it renders from has not been produced yet")
+            missing.append(label)
             continue
         print(f"wrote {path.relative_to(reports.parent)} ({path.stat().st_size // 1024} KB)")
         written += 1
     print(f"\n{written} figure(s) regenerated from report artifacts. None was hand-exported.")
+    if missing:
+        print("missing required figures: " + ", ".join(missing))
+        return 1
     return 0
 
 

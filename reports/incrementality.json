@@ -1,7 +1,7 @@
 {
   "all_partitions_skipped_on_each_rerun": [
-    true,
-    true
+    false,
+    false
   ],
   "manifest_state_after_each_rerun": [
     {
@@ -12,11 +12,11 @@
     }
   ],
   "manifest_state_before": {
-    "VERIFIED": 3
+    "SKIPPED_UNCHANGED": 3
   },
   "operations": [
     {
-      "idempotent": true,
+      "idempotent": null,
       "measurement_status": "not_measured",
       "not_measured_fields": [
         "wall_seconds",
@@ -33,32 +33,34 @@
       "wall_seconds": null
     },
     {
-      "all_partitions_skipped": true,
-      "idempotent": true,
+      "all_partitions_skipped": false,
+      "idempotency_not_measured_reason": "At least one upstream HEAD request failed in this execution environment, so the complete no-change skip path was not observed.",
+      "idempotent": null,
       "measurement_status": "measured",
-      "note": "every partition had a terminal manifest state, a present parquet file, and an etag matching upstream; the consecutive rows jointly prove idempotency from VERIFIED and SKIPPED_UNCHANGED",
+      "note": "INVALID MEASUREMENT: the run was incomplete, capped, rate-limited, failed, or resolved a partition through a non-skip state",
       "operation": "re-run 1, nothing changed upstream",
       "operation_type": "operation",
       "partitions_expected": 3,
       "partitions_touched": 0,
-      "peak_rss_gb": 0.1499,
+      "peak_rss_gb": 0.1412,
       "row_count_after": 24240359,
       "rows_written": 0,
-      "wall_seconds": 0.989
+      "wall_seconds": 0.031
     },
     {
-      "all_partitions_skipped": true,
-      "idempotent": true,
+      "all_partitions_skipped": false,
+      "idempotency_not_measured_reason": "At least one upstream HEAD request failed in this execution environment, so the complete no-change skip path was not observed.",
+      "idempotent": null,
       "measurement_status": "measured",
-      "note": "every partition had a terminal manifest state, a present parquet file, and an etag matching upstream; the consecutive rows jointly prove idempotency from VERIFIED and SKIPPED_UNCHANGED",
+      "note": "INVALID MEASUREMENT: the run was incomplete, capped, rate-limited, failed, or resolved a partition through a non-skip state",
       "operation": "re-run 2, nothing changed upstream",
       "operation_type": "operation",
       "partitions_expected": 3,
       "partitions_touched": 0,
-      "peak_rss_gb": 0.1499,
+      "peak_rss_gb": 0.1412,
       "row_count_after": 24240359,
       "rows_written": 0,
-      "wall_seconds": 0.679
+      "wall_seconds": 0.022
     },
     {
       "expected_count": 0,
@@ -90,14 +92,22 @@
   ],
   "run_meta": {
     "cpu_count": 10,
-    "generated_at": "2026-07-25T19:47:55+00:00",
-    "git_dirty": false,
-    "git_sha": "128cf36",
+    "generated_at": "2026-07-30T06:26:22+00:00",
+    "git_dirty": true,
+    "git_sha": "bb615be",
     "in_container": false,
+    "months": [
+      "2025-06"
+    ],
     "platform": "Darwin arm64",
     "python": "3.12.13",
-    "run_id": "20260725T194755Z-0cdc1a99",
+    "run_id": "20260730T062622Z-a726a14c",
     "scope": "smoke",
+    "services": [
+      "yellow",
+      "green",
+      "fhvhv"
+    ],
     "stage": "measure_incrementality"
   },
   "silver_rows_after_each_rerun": [

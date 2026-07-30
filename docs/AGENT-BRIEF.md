@@ -1,9 +1,10 @@
-# AGENT BRIEF: 26-nyc-mobility-lakehouse
+# Historical build brief: 26-nyc-mobility-lakehouse
 
-> **Repo:** `26-nyc-mobility-lakehouse` (local only, **no GitHub remote yet, do not create one**)
-> **Priority:** P0 flagship Data-Engineering exhibit · **Budget:** ~60–80 focused hours over 3–4 weeks,
-> plus 6–10 h of *unattended* wall-clock for the `full` backfill spread across 3–4 sessions.
-> **Written:** 2026-07-25, against a fresh repo at its initial commit. Working tree clean.
+> **Status:** planning context, not current repository truth. The repository is public.
+> Any target, estimate, acceptance threshold, or proposed result below is unmeasured
+> unless a current artifact and regeneration command are named. Current truth lives in
+> `README.md`, `reports/`, and `docs/PROGRESS.md`.
+> **Written:** 2026-07-25, before the current published implementation.
 > **Source of truth:** `_specs/26-nyc-mobility-lakehouse.json` (84 KB). This brief is that spec made
 > executable. Where the two disagree, this brief wins; the conflicts are resolved explicitly in §0.3.
 > **Executing agent:** read this file top to bottom, then execute §5 in order. Do not re-litigate the
@@ -287,7 +288,7 @@ Policy for this repo, non-negotiable:
 
 **G1: the CloudFront WAF penalty box.** `[SPEC-RESEARCH OBSERVATION: not measured by a recorded run
 in this repository.]` After roughly **50–60 rapid range/HEAD requests**, *every* request to
-`d37ci6vzurychx.cloudfront.net` returns `HTTP/2 403` with a **919-byte** CloudFront `Request blocked.`
+`d37ci6vzurychx.cloudfront.net` returns `HTTP/2 403` with a CloudFront `Request blocked.`
 body, **including files that succeeded seconds earlier.** Recovery takes minutes, and the second
 penalty lasts longer than the first. A 159-file `full` backfill *will* trip it. Mandatory mitigations,
 all of them:
@@ -298,7 +299,7 @@ all of them:
 - a **≥ 5 s inter-file sleep** in the landing loop (`HTTP_SLEEP_S`),
 - a `--max-files-per-run` cap (`MAX_FILES_PER_RUN`),
 - a manifest that makes the whole thing resumable, so a 403 costs **one file, not the run**,
-- `retry.py` classifies the 919-byte WAF body as `RETRY_LATER`, **not** `FATAL`,
+- `retry.py` classifies the WAF response as `RETRY_LATER`, **not** `FATAL`,
 - **CI must NEVER hit the remote host.** CI runs against `data/sample/`. This is AC-1.
 
 **Plan the `full` backfill as a multi-session job**: 3–4 evening runs of ~40 files each, **not one
@@ -394,7 +395,7 @@ nyc-mobility-lakehouse/
 │   │                                   #   or a missing parquet ⇒ re-land that partition.
 │   ├── landing.py                      #   land_partition(): remote read_parquet → COPY TO bronze hive path.
 │   │                                   #   .tmp + atomic os.replace. Enforces HTTP_SLEEP_S and MAX_FILES_PER_RUN.
-│   ├── retry.py                        #   bounded exponential backoff; classifies the 919-byte CloudFront 403
+│   ├── retry.py                        #   bounded exponential backoff; classifies the CloudFront 403
 │   │                                   #   WAF body as RETRY_LATER, not FATAL (G1)
 │   └── zones.py                        #   taxi_zone_lookup.csv + taxi_zones.zip → seeds/, checksum-asserted
 │
@@ -608,7 +609,7 @@ already near the WAF threshold. Space the two demos apart.
 
 **Build:** `sql/ddl/*`, `meta._ingest_manifest` and the `DISCOVERED→CLAIMED→LANDED→VERIFIED` state
 machine (plus `FAILED`, `SKIPPED_UNCHANGED`); `landing.py` writing `.tmp` + atomic `os.replace` into
-hive paths; `retry.py` classifying the 919-byte CloudFront 403 as `RETRY_LATER`; `HTTP_SLEEP_S` and
+hive paths; `retry.py` classifying the CloudFront 403 as `RETRY_LATER`; `HTTP_SLEEP_S` and
 `MAX_FILES_PER_RUN` enforcement; `01_ingest_bronze.py --scope --services --months --dry-run --force`.
 
 **DEMO:** `make ingest SCOPE=smoke`; **Ctrl-C it mid-file**; re-run, and it resumes exactly where it
@@ -1000,7 +1001,7 @@ file in `git ls-files` or a number in `reports/*.json`, it does not ship.**
 | 3 | Two-sentence hook + **a number above the fold** | The measured total row count from `reports/scale.json`, rendered by `06_report.py`. Never typed. | `reports/scale.json` |
 | 4 | **The three business questions, bolded, before any technology** | (1) Where and when is demand, by zone and hour? (2) What changed when the CBD congestion charge took effect 2025-01-05? (3) What share of an fhvhv passenger fare reaches the driver? | `dbt/models/marts/` |
 | 5 | Spec strip | **Focus**: lakehouse engineering + storage-layout measurement · **Data**: NYC TLC yellow+green+fhvhv, N rows, 2022-01→2026-05 ([source](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page)) · **Stack**: Python 3.12 · DuckDB 1.5.5 · dbt-duckdb 1.10.1 · Dagster 1.13.15 · Streamlit · Docker · **Output**: a medallion lake + 5 marts + a 14-rule DQ fact table + a 3-backend published benchmark with CIs | n/a |
-| 6 | `📄 **[Read the full results & analysis →](reports/RESULTS.md)**` | one line | `reports/RESULTS.md` |
+| 6 | `📄 **[Read the full results & analysis →](../reports/RESULTS.md)**` | one line | `reports/RESULTS.md` |
 | 7 | `## Key Findings` | 4 bullets, each with a hard number. **One of them MUST be something that did not work**: a NULL ablation with its CI. | `reports/benchmarks/summary.json` |
 | 8 | `## Results` | **Tables 1–6 exactly as specified in §7.3.** Each with its `<sub>` footer naming commit SHA, scope, and the reproducing `make` target. | `06_report.py` |
 | 9 | Hero architecture diagram | D1 inline Mermaid + the exported `docs/diagrams/system-architecture.svg`. | §7.4 |
@@ -1178,7 +1179,7 @@ stateDiagram-v2
     [*] --> DISCOVERED : probe.py HEAD<br/>returns 200
     DISCOVERED --> CLAIMED : new partition
     CLAIMED --> LANDED : COPY TO .tmp<br/>then os.replace
-    CLAIMED --> FAILED : HTTP 403<br/>(CloudFront WAF,<br/>919-byte body)
+    CLAIMED --> FAILED : HTTP 403<br/>(CloudFront WAF)
     FAILED --> CLAIMED : retry with backoff<br/>(bounded,<br/>attempts < 8)
     LANDED --> VERIFIED : row_count(bronze)<br/>== expected
     LANDED --> FAILED : row_count<br/>mismatch

@@ -7,7 +7,7 @@ then requires each token to be either:
 
 * an exact or standard report rendering of a numeric value found somewhere in a
   committed JSON measurement artifact; or
-* an explicitly justified structural literal in :data:`ALLOWED_LITERALS`.
+* an explicitly justified structural literal allowed only in its declared file.
 
 Standard renderings cover the precision, percentage, decimal-unit, and binary-unit
 conversions used by ``06_report.py``. The check cannot prove that a sentence cites
@@ -74,61 +74,169 @@ PUBLISHED_MARKDOWN_PATHS: tuple[str, ...] = (
     "reports/RESULTS.md",
 )
 
-#: Grouped integers/decimals, ordinary decimals, and integer/decimal percentages.
+#: Grouped integers/decimals, ordinary decimals, scientific notation,
+#: percentages, and plain integers followed by a measurement/count unit.
 #: Dotted versions such as ``1.5.5`` and digits embedded in identifiers are
 #: excluded by the word/dot boundaries; their component fragments are not claims.
 NUMERIC_TOKEN = re.compile(
-    r"(?<![\w.])"
+    r"(?<![-\w.])"
+    r"[+-]?"
     r"(?:"
     r"\d{1,3}(?:,\d{3})+(?:\.\d+)?"
     r"|"
     r"\d+\.\d+"
     r"|"
+    r"\d+(?:\.\d+)?[eE][+-]?\d+"
+    r"|"
     r"\d+(?=\s*%)"
+    r"|"
+    r"\d+(?=\s+(?:billion|million|thousand)\b)"
+    r"|"
+    r"\d+(?=\s*(?:-|\u2011)?\s*(?:rows?|files?|records?|partitions?|services?|queries?|backends?|"
+    r"rules?|relations?|trials?|repeats?|warmups?|columns?|bytes?|GB|MB|KiB|MiB|"
+    r"hours?|minutes?|seconds?|ms)\b)"
     r")"
     r"(?:\s*%)?"
     r"(?![\w.])"
 )
 
-#: Numbers that are structurally part of the repo's vocabulary rather than
-#: measurements. Every entry needs a non-empty justification and must be consumed
-#: by at least one tracked Markdown token that is not already artifact-backed.
-ALLOWED_LITERALS: dict[str, str] = {
-    "0.0041%": "illustrative DQ sentence in the original execution brief, not a result",
-    "0.61": "spec-research RSS planning input explicitly labelled not measured in this repository",
-    "0.964": "cautionary AUC example from another repository, not a result from this project",
-    "1.39": "06_report.py-derived remote throughput: scale total_rows / wall_seconds / 1e6",
-    "1.9": "owner-machine matmul context explicitly labelled irrelevant to this project",
-    "2.2": "section 2.2 reference in the original execution brief",
-    "3.08": "06_report.py-derived silver throughput: rows_out / wall_seconds / 1e6",
-    "3.12": "supported Python minor version, pinned by pyproject.toml and .python-version",
-    "3.13": "excluded Python minor-version boundary in pyproject.toml",
-    "3.14": "dagster-dbt Python compatibility boundary documented in the lock rationale",
-    "3.2": "section 3.2 reference in the original execution brief",
-    "6.1": "section 6.1 reference in the original execution brief",
-    "6.2": "section 6.2 reference in the original execution brief",
-    "7.2": "section 7.2 reference in the original execution brief",
-    "7.5": "section 7.5 reference in the original execution brief",
-    "8.2": "section 8.2 reference in the original execution brief",
-    "8.3": "section 8.3 reference in the original execution brief",
-    "12,331": "byte length of taxi_zone_lookup.csv, pinned in cfg/sources.yaml and sha256-asserted",
-    "24.0": "project RAM ceiling policy recorded in the execution brief, not an observed peak",
-    "24.5": "smoke-scope planning estimate in the original execution brief, not a result",
-    "26,909": "green sample byte count recorded in data/sample/MANIFEST.json",
-    "27,356": "yellow sample byte count recorded in data/sample/MANIFEST.json",
-    "44,194": "fhvhv sample byte count recorded in data/sample/MANIFEST.json",
-    "66.5": "single-file size from spec research, not measured in this repository",
-    "69,699,174": "single-file byte count from spec research, not measured in this repository",
-    "70%": "test-coverage target in the original execution brief, not an observed result",
-    "98,459": "sum of the three committed file byte counts in data/sample/MANIFEST.json",
-    "147,201,830": "planning row count explicitly labelled not measured in this repository",
-    "241.5": "06_report.py-derived total wall time across the measured Table 1 stages",
-    "900,000,000": "unmet full-scope acceptance threshold in the original execution brief",
-    "968,431,207": "hypothetical example in the anti-fabrication rule, not a measurement",
-    "1,022,574": "byte length of taxi_zones.zip, pinned upstream asset size",
-    "4,090,836": "single-file row count from spec research, not measured in this repository",
-    "1,000": "rows per service in the committed sample, set by scripts/make_sample.py --rows",
-    "3,000": "total committed sample rows = 3 services x 1,000, set by the same flag",
+#: Structural or explicitly hypothetical numbers, scoped to exact documents.
+#: A token allowed in one methodology sentence remains forbidden everywhere else.
+ALLOWED_LITERALS: dict[str, tuple[frozenset[str], str]] = {
+    "0.0041%": (frozenset({"docs/AGENT-BRIEF.md"}), "illustrative DQ sentence"),
+    "0.964": (frozenset({"docs/AGENT-BRIEF.md"}), "cautionary metric from another project"),
+    **{
+        value: (frozenset({"docs/AGENT-BRIEF.md"}), "document section reference")
+        for value in ("2.1", "2.2", "2.3", "6.2", "6.4", "7.1", "7.2", "7.5", "8.1", "8.2", "8.3")
+    },
+    "3.12": (
+        frozenset(
+            {
+                "README.md",
+                "docs/AGENT-BRIEF.md",
+                "docs/adr/0006-dbt-core-pinned-below-1.12-for-dagster-dbt.md",
+            }
+        ),
+        "supported Python minor version",
+    ),
+    "3.14": (
+        frozenset(
+            {
+                "docs/AGENT-BRIEF.md",
+                "docs/adr/0006-dbt-core-pinned-below-1.12-for-dagster-dbt.md",
+            }
+        ),
+        "dependency compatibility boundary",
+    ),
+    "159": (
+        frozenset(
+            {
+                "docs/AGENT-BRIEF.md",
+                "docs/adr/0003-cloudfront-waf-rate-limit-mitigation.md",
+            }
+        ),
+        "partition count derived from the validated full-scope configuration",
+    ),
+    "12,331": (
+        frozenset(
+            {
+                "DATA_NOTICE.md",
+                "README.md",
+                "data/README.md",
+                "docs/AGENT-BRIEF.md",
+                "docs/adr/0002-data-provenance-and-redistribution.md",
+            }
+        ),
+        "checksum-pinned zone lookup bytes",
+    ),
+    "24.5": (frozenset({"docs/AGENT-BRIEF.md"}), "planning estimate labelled not measured"),
+    "26,909": (
+        frozenset({"DATA_NOTICE.md", "data/README.md"}),
+        "sample manifest byte count",
+    ),
+    "27,356": (
+        frozenset({"DATA_NOTICE.md", "data/README.md"}),
+        "sample manifest byte count",
+    ),
+    "44,194": (
+        frozenset({"DATA_NOTICE.md", "data/README.md"}),
+        "sample manifest byte count",
+    ),
+    "69,699,174": (
+        frozenset({"docs/AGENT-BRIEF.md"}),
+        "spec research labelled not measured",
+    ),
+    "70%": (frozenset({"docs/AGENT-BRIEF.md"}), "coverage target, not a result"),
+    "98,459": (
+        frozenset(
+            {
+                "DATA_NOTICE.md",
+                "README.md",
+                "data/README.md",
+                "docs/AGENT-BRIEF.md",
+                "docs/adr/0002-data-provenance-and-redistribution.md",
+            }
+        ),
+        "sample manifest total bytes",
+    ),
+    "147,201,830": (
+        frozenset({"docs/AGENT-BRIEF.md"}),
+        "planning count labelled not measured",
+    ),
+    "900,000,000": (
+        frozenset({"docs/AGENT-BRIEF.md"}),
+        "unmet acceptance threshold",
+    ),
+    "968,431,207": (
+        frozenset({"docs/AGENT-BRIEF.md"}),
+        "hypothetical anti-fabrication example",
+    ),
+    "968": (
+        frozenset(
+            {
+                "docs/AGENT-BRIEF.md",
+                "docs/adr/0008-no-llm-component-and-why.md",
+            }
+        ),
+        "rounded hypothetical example explicitly contrasted with a larger claim",
+    ),
+    "150": (
+        frozenset({"docs/AGENT-BRIEF.md"}),
+        "owner-machine free-disk context, not a project result",
+    ),
+    "1e9": (
+        frozenset({"docs/AGENT-BRIEF.md"}),
+        "acceptance threshold notation, not a measured result",
+    ),
+    "1,022,574": (frozenset({"docs/AGENT-BRIEF.md"}), "pinned upstream asset bytes"),
+    "4,090,836": (
+        frozenset({"docs/AGENT-BRIEF.md"}),
+        "spec research labelled not measured",
+    ),
+    "1,000": (
+        frozenset(
+            {
+                "DATA_NOTICE.md",
+                "README.md",
+                "data/README.md",
+                "docs/AGENT-BRIEF.md",
+                "docs/adr/0002-data-provenance-and-redistribution.md",
+            }
+        ),
+        "sample generator rows per service",
+    ),
+    "3,000": (
+        frozenset(
+            {
+                "DATA_NOTICE.md",
+                "README.md",
+                "data/README.md",
+                "docs/AGENT-BRIEF.md",
+                "docs/adr/0002-data-provenance-and-redistribution.md",
+            }
+        ),
+        "sample generator total rows",
+    ),
 }
 
 
@@ -144,7 +252,7 @@ def _standard_renderings(value: int | float) -> set[str]:
     bytes to decimal or binary units. These are deterministic presentation
     transforms of one artifact value, not arbitrary arithmetic between fields.
     """
-    numeric = abs(float(value))
+    numeric = float(value)
     renderings: set[str] = set()
     if isinstance(value, int) or numeric.is_integer():
         integer = int(numeric)
@@ -154,6 +262,9 @@ def _standard_renderings(value: int | float) -> set[str]:
         for places in range(0, 7):
             renderings.add(f"{converted:.{places}f}{suffix}")
             renderings.add(f"{converted:,.{places}f}{suffix}")
+            if converted > 0:
+                renderings.add(f"+{converted:.{places}f}{suffix}")
+                renderings.add(f"+{converted:,.{places}f}{suffix}")
 
     add_fixed(numeric)
     add_fixed(numeric * 100, "%")
@@ -179,7 +290,9 @@ def _collect_renderings(node: Any, out: set[str]) -> None:
     if isinstance(node, bool):
         return
     if isinstance(node, str):
-        out.update(extract_numeric_tokens(node))
+        tokens = extract_numeric_tokens(node)
+        out.update(tokens)
+        out.update(token[1:] for token in tokens if token.startswith("+"))
     elif isinstance(node, (int, float)):
         out.update(_standard_renderings(node))
     elif isinstance(node, dict):
@@ -210,6 +323,26 @@ def measured_renderings(repo_root: Path = REPO_ROOT) -> tuple[set[str], list[str
             found.append(str(path.relative_to(repo_root)))
             payload = json.loads(path.read_text(encoding="utf-8"))
             _collect_renderings(payload, rendered)
+            relative = path.relative_to(repo_root).as_posix()
+            if relative.startswith("reports/scale"):
+                rows = payload.get("total_rows")
+                seconds = payload.get("wall_seconds")
+            elif relative == "reports/silver_build.json" and payload.get("partitions_built"):
+                rows = payload.get("rows_out")
+                seconds = payload.get("wall_seconds")
+            elif relative == "reports/marts_build.json":
+                rows = (payload.get("mart_rows") or {}).get("fct_trip")
+                seconds = payload.get("wall_seconds")
+            else:
+                rows = seconds = None
+            if (
+                isinstance(rows, int | float)
+                and not isinstance(rows, bool)
+                and isinstance(seconds, int | float)
+                and not isinstance(seconds, bool)
+                and seconds > 0
+            ):
+                _collect_renderings(rows / seconds / 1e6, rendered)
     return rendered, found
 
 
@@ -243,8 +376,10 @@ def markdown_documents(repo_root: Path = REPO_ROOT) -> list[str]:
 def check_document(
     path: Path,
     allowed: set[str],
-    allowed_literals: dict[str, str] = ALLOWED_LITERALS,
-) -> tuple[list[tuple[int, str]], set[str]]:
+    allowed_literals: dict[str, tuple[frozenset[str], str]] = ALLOWED_LITERALS,
+    *,
+    document_id: str | None = None,
+) -> tuple[list[tuple[int, str]], set[tuple[str, str]]]:
     """Find numeric tokens that are neither artifact-backed nor justified.
 
     Parameters
@@ -262,29 +397,36 @@ def check_document(
     if not path.exists():
         return [(0, "<missing tracked document>")], set()
     offenders: list[tuple[int, str]] = []
-    used_literals: set[str] = set()
+    relative = document_id or (
+        path.relative_to(REPO_ROOT).as_posix() if path.is_relative_to(REPO_ROOT) else path.name
+    )
+    used_literals: set[tuple[str, str]] = set()
     for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         for token in extract_numeric_tokens(line):
             if token in allowed:
                 continue
-            if token in allowed_literals:
-                used_literals.add(token)
+            literal = allowed_literals.get(token)
+            if literal and relative in literal[0]:
+                used_literals.add((token, relative))
             else:
                 offenders.append((lineno, token))
     return offenders, used_literals
 
 
 def allowed_literal_errors(
-    literals: dict[str, str],
-    used_literals: set[str],
+    literals: dict[str, tuple[frozenset[str], str]],
+    used_literals: set[tuple[str, str]],
 ) -> list[str]:
     """Return registry errors for unjustified or unused literal exceptions."""
     errors: list[str] = []
-    for token, justification in sorted(literals.items()):
+    for token, (paths, justification) in sorted(literals.items()):
         if not justification.strip():
             errors.append(f"ALLOWED_LITERALS[{token!r}] has no justification")
-        if token not in used_literals:
-            errors.append(f"ALLOWED_LITERALS[{token!r}] is unused")
+        if not paths:
+            errors.append(f"ALLOWED_LITERALS[{token!r}] has no allowed document")
+        for path in sorted(paths):
+            if (token, path) not in used_literals:
+                errors.append(f"ALLOWED_LITERALS[{token!r}] is unused in {path}")
     return errors
 
 
@@ -308,10 +450,10 @@ def main() -> int:
 
     failed = False
     documents = markdown_documents()
-    used_literals: set[str] = set()
+    used_literals: set[tuple[str, str]] = set()
     for relative in documents:
         path = REPO_ROOT / relative
-        offenders, document_literals = check_document(path, allowed)
+        offenders, document_literals = check_document(path, allowed, document_id=relative)
         used_literals.update(document_literals)
         if offenders:
             failed = True

@@ -12,7 +12,7 @@ from __future__ import annotations
 from dagster import DefaultSensorStatus, RunRequest, SensorEvaluationContext, SkipReason, sensor
 
 from ingestion.manifest import Manifest, ManifestRow
-from ingestion.probe import head
+from ingestion.probe import probe_all
 from ingestion.urls import build_url
 from lakehouse.layout import partition_file
 from lakehouse.session import session
@@ -83,11 +83,12 @@ def new_or_restated_months(
         return SkipReason(f"SCOPE={scope.name} is offline; nothing upstream to poll")
 
     requests: list[RunRequest] = []
+    partitions = scope.partitions()
+    urls = [build_url(lakehouse.sources, *partition) for partition in partitions]
+    probes = probe_all(urls, sleep_s=scope.http_sleep_s)
     with session(settings.db_path, profile="local", threads=2, read_only=True) as con:
         manifest = Manifest(con)
-        for service, year, month in scope.partitions():
-            url = build_url(lakehouse.sources, service, year, month)
-            probe = head(url)
+        for (service, year, month), probe in zip(partitions, probes, strict=True):
             if not probe.ok:
                 context.log.warning(f"{service} {year}-{month:02d}: HTTP {probe.status}")
                 continue

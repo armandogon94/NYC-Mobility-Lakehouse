@@ -16,7 +16,7 @@ fails to bind and an agent wastes a debugging cycle on a non-bug.
 | Backend API | `8260` | `API_PORT` | **reserved, currently unused.** No HTTP API is planned; do not invent one |
 | PostgreSQL | `5426` | `POSTGRES_PORT` | **reserved and deliberately unused.** DuckDB is the engine; there is no Postgres service |
 | Redis | n/a | n/a | none |
-| DuckDB UI | `9260` | `DUCKDB_UI_PORT` | the DuckDB UI defaults to `4213`; override it |
+| DuckDB UI | `9260` | `DUCKDB_UI_PORT` | **reserved, currently unused.** No target launches it |
 | dbt docs serve | `9261` | `DBT_DOCS_PORT` | `dbt docs serve` defaults to `8080`; pass `--port 9261` |
 
 Scheme for project number `NN = 26`: frontend `3NN0…3NN9` · API `8NN0…8NN9` · Postgres `54NN` ·
@@ -31,7 +31,7 @@ Redis `63NN` · extras `9NN0…9NN9`.
 | `5432`, `6379` | Default Postgres/Redis; collide with any local install and with every lazy repo. |
 | `3000` | Default for Dagster's webserver, Next.js, Grafana. **Dagster must be started with `-p 3261`.** |
 | `8000`, `8080` | Default for uvicorn/FastAPI and for `dbt docs serve`. |
-| `4213` | DuckDB UI default. |
+| `4213` | DuckDB UI default, unused here. |
 | `80`, `443` | Reserved for a local reverse proxy. |
 
 ## Rules

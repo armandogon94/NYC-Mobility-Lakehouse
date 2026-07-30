@@ -122,16 +122,17 @@ def test_breach_description_uses_four_decimal_places():
 
 
 # ── the generated macro is the single source of truth ────────────────────────
-def test_error_predicate_excludes_partition_grain_rules():
+def test_error_predicate_includes_the_window_grain_uniqueness_rule():
     sql = error_predicate_sql("yellow", load_dq(), 2025, 6)
-    # A duplicate is a property of the SET, not of a row; it cannot be a row filter.
-    assert "count(" not in sql
+    assert "_trip_id_group_size = 1" in sql
 
 
-def test_error_predicate_includes_every_row_grain_error_rule():
+def test_error_predicate_includes_every_filterable_error_rule():
     config = load_dq()
     sql = error_predicate_sql("yellow", config, 2025, 6)
-    expected = [r for r in error_rules(config, "yellow") if RULES[r.rule_id].grain == "row"]
+    expected = [
+        r for r in error_rules(config, "yellow") if RULES[r.rule_id].grain in {"row", "window"}
+    ]
     # Count the TOP-LEVEL conjunctions only: individual predicates contain their own
     # ANDs (e.g. "pickup_ts IS NOT NULL AND date_trunc(...) = ..."), so a naive
     # count of " AND " over-counts and the test would pass for the wrong reason.
@@ -216,7 +217,10 @@ def test_accounting_invariant_holds(con, silver_lake, scope, tmp_path):
     quarantine = con.execute("SELECT count(*) FROM gold.quarantine_trip").fetchone()[0]
     keep = error_predicate_sql("yellow", load_dq(), 2025, 6)
     clean = con.execute(
-        f"SELECT count(*) FROM read_parquet('{path}') WHERE coalesce(({keep}), false)"
+        "SELECT count(*) FROM ("
+        f"SELECT *, count(*) OVER (PARTITION BY trip_id) AS _trip_id_group_size "
+        f"FROM read_parquet('{path}')"
+        f") WHERE coalesce(({keep}), false)"
     ).fetchone()[0]
     assert clean + quarantine == silver == 5
 
@@ -227,6 +231,39 @@ def test_re_evaluating_does_not_duplicate_quarantine_rows(con, silver_lake, scop
     evaluate_scope(con, scope, load_dq(), lake_root=silver_lake, dbt_dir=tmp_path)
     second = con.execute("SELECT count(*) FROM gold.quarantine_trip").fetchone()[0]
     assert first == second, "quarantine must be replaced per partition, not appended"
+
+
+def test_both_rows_in_a_repeated_fingerprint_group_are_quarantined(
+    con, silver_lake, scope, tmp_path
+):
+    path = partition_file(silver_lake, "silver", "yellow", 2025, 6)
+    duplicate_rows = """
+    SELECT * FROM (VALUES
+      ('yellow','repeat',TIMESTAMP '2025-06-01 08:00:00',
+       TIMESTAMP '2025-06-01 08:20:00',142,238,3.2,1200,15.0,3.0,0.0,4.0,
+       0.75,22.75,NULL::DOUBLE,1::BIGINT),
+      ('yellow','repeat',TIMESTAMP '2025-06-01 08:00:00',
+       TIMESTAMP '2025-06-01 08:20:00',142,238,3.2,1200,15.0,3.0,0.0,4.0,
+       0.75,22.75,NULL::DOUBLE,1::BIGINT)
+    ) AS t(service, trip_id, pickup_ts, dropoff_ts, pu_location_id, do_location_id,
+           trip_miles, trip_seconds, base_fare, tips, tolls, surcharges,
+           cbd_congestion_fee, total_amount, driver_pay, passenger_count)
+    """
+    con.execute(f"COPY ({duplicate_rows}) TO '{path}' (FORMAT parquet)")
+
+    summary = evaluate_scope(con, scope, load_dq(), lake_root=silver_lake, dbt_dir=tmp_path)
+    duplicate_fact = next(
+        fact for fact in summary["facts"] if fact["rule_id"] == "trip_id_unique_within_partition"
+    )
+    quarantined = con.execute(
+        "SELECT trip_id, failed_rules FROM gold.quarantine_trip ORDER BY quarantined_at"
+    ).fetchall()
+
+    assert duplicate_fact["rows_failed"] == 2
+    assert quarantined == [
+        ("repeat", "trip_id_unique_within_partition"),
+        ("repeat", "trip_id_unique_within_partition"),
+    ]
 
 
 def test_missing_partition_is_skipped_not_fatal(con, lake_root, scope, tmp_path):

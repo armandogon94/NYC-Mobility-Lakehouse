@@ -87,6 +87,22 @@ def test_rows_scanned_falls_back_to_cardinality(tmp_path):
     assert read_profile(path)["rows_scanned"] == 77
 
 
+def test_rows_scanned_prefers_duckdb_cumulative_scan_counter(tmp_path):
+    path = tmp_path / "profile.json"
+    path.write_text(
+        json.dumps(
+            {
+                "cumulative_rows_scanned": 1234,
+                "operator_cardinality": 1,
+                "children": [{"operator_rows_scanned": 1234}],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert read_profile(path)["rows_scanned"] == 1234
+
+
 def test_rows_scanned_is_none_when_the_profiler_reports_neither_key(tmp_path):
     path = tmp_path / "profile.json"
     path.write_text(json.dumps({"result": "ok"}), encoding="utf-8")

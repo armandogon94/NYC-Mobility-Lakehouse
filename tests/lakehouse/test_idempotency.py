@@ -16,8 +16,9 @@ import hashlib
 import pytest
 
 from cfg.schema import ScopeConfig, load_sources
-from ingestion.landing import land_scope
+from ingestion.landing import land_partition, land_scope
 from ingestion.manifest import Manifest, State
+from ingestion.probe import ProbeResult
 from lakehouse.layout import partition_file
 from lakehouse.silver import build_partition
 
@@ -175,6 +176,41 @@ def test_terminal_manifest_row_with_missing_parquet_relands(
     assert missing.is_file()
 
 
+def test_transient_head_failure_preserves_terminal_manifest_evidence(
+    con, offline_scope, lake_root, fixture_sample_dir, monkeypatch
+):
+    run_pipeline(con, offline_scope, lake_root, fixture_sample_dir)
+    before = Manifest(con).get("yellow", 2025, 6)
+    assert before is not None and before.state is State.VERIFIED
+    remote_scope = ScopeConfig.model_validate(
+        {
+            **offline_scope.model_dump(),
+            "source": "remote",
+            "services": ("yellow",),
+        }
+    )
+    monkeypatch.setattr(
+        "ingestion.landing.head",
+        lambda url: ProbeResult(url=url, status=503, error="HTTP 503"),
+    )
+
+    result = land_scope(
+        con,
+        remote_scope,
+        load_sources(),
+        lake_root=lake_root,
+        sample_dir=fixture_sample_dir,
+        sleep=lambda _seconds: None,
+    )
+
+    after = Manifest(con).get("yellow", 2025, 6)
+    assert result.results[0].state is State.FAILED
+    assert after is not None
+    assert after.state is State.VERIFIED
+    assert after.etag == before.etag
+    assert after.rows_landed == before.rows_landed
+
+
 def test_row_counts_are_identical_across_runs(con, offline_scope, lake_root, fixture_sample_dir):
     run_pipeline(con, offline_scope, lake_root, fixture_sample_dir)
     before = con.execute(
@@ -247,3 +283,58 @@ def test_silver_is_row_preserving(con, offline_scope, lake_root, fixture_sample_
         "conform must never filter; dropping rows is the DQ layer's job, where it is "
         "counted and quarantined rather than silently lost"
     )
+
+
+def test_bronze_verification_compares_against_an_independent_source_count(con, lake_root):
+    source_sql = (
+        "SELECT *, 'fixture' AS _source_file, now() AS _ingested_at, "
+        "'fixture-etag' AS _source_etag "
+        "FROM (VALUES (1), (2)) AS t(value)"
+    )
+
+    with pytest.raises(RuntimeError, match="expected 3 rows"):
+        land_partition(
+            con,
+            lake_root,
+            service="yellow",
+            year=2025,
+            month=6,
+            source_sql=source_sql,
+            expected_rows=3,
+        )
+
+    assert not partition_file(lake_root, "bronze", "yellow", 2025, 6).exists()
+
+
+def test_changed_bronze_rebuilds_an_existing_silver_partition(
+    con, offline_scope, lake_root, fixture_sample_dir
+):
+    run_pipeline(con, offline_scope, lake_root, fixture_sample_dir)
+    bronze = partition_file(lake_root, "bronze", "yellow", 2025, 6)
+    replacement = bronze.with_suffix(".replacement")
+    con.execute(
+        f"COPY (SELECT * FROM read_parquet('{bronze}') "
+        f"UNION ALL SELECT * FROM read_parquet('{bronze}')) "
+        f"TO '{replacement}' (FORMAT parquet)"
+    )
+    replacement.replace(bronze)
+
+    result = build_partition(con, lake_root, service="yellow", year=2025, month=6)
+
+    assert result.skipped is False
+    assert result.rows_in == result.rows_out == 2
+
+
+def test_missing_bronze_partition_blocks_a_scope_build(
+    con, offline_scope, lake_root, fixture_sample_dir
+):
+    run_pipeline(con, offline_scope, lake_root, fixture_sample_dir)
+    partition_file(lake_root, "bronze", "green", 2025, 6).unlink()
+
+    missing = [
+        key
+        for key in offline_scope.partitions()
+        if not partition_file(lake_root, "bronze", *key).is_file()
+    ]
+
+    assert missing == [("green", 2025, 6)]

@@ -1,11 +1,11 @@
 %%{init: {'htmlLabels': false, 'fontFamily': 'arial, helvetica, sans-serif'}}%%
 stateDiagram-v2
-    [*] --> DISCOVERED : probe.py HEAD<br/>returns 200
-    [*] --> FAILED : first probe<br/>returns 403<br/>(WAF penalty box)
+    [*] --> DISCOVERED : probe.py HEAD<br/>succeeds
+    [*] --> FAILED : first probe<br/>is rate-limited
     DISCOVERED --> CLAIMED : new partition
     CLAIMED --> LANDED : COPY TO .tmp<br/>then os.replace
-    CLAIMED --> FAILED : HTTP 403<br/>(CloudFront WAF,<br/>919-byte body)
-    FAILED --> CLAIMED : retry with bounded<br/>backoff,<br/>attempts < 8
+    CLAIMED --> FAILED : HTTP failure<br/>(including CloudFront WAF)
+    FAILED --> CLAIMED : retry with bounded<br/>backoff and attempt cap
     LANDED --> VERIFIED : row_count(bronze)<br/>== expected
     LANDED --> FAILED : row count mismatch
     VERIFIED --> SKIPPED_UNCHANGED : etag unchanged AND<br/>parquet present
@@ -37,6 +37,6 @@ stateDiagram-v2
         probe is rate-limited
         has no prior state;
         refusing that transition
-        crashed a real run on
-        2026-07-25.
+        would prevent a resumable
+        first attempt.
     end note

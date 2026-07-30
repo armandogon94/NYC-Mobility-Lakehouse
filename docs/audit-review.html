@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NYC Mobility Lakehouse Adversarial Review</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #f7f4eb;
+      --muted: #a9b2bd;
+      --panel: rgba(18, 27, 39, 0.86);
+      --line: rgba(255, 255, 255, 0.12);
+      --teal: #54d8c7;
+      --amber: #ffbd69;
+      --red: #ff7474;
+      --blue: #86b9ff;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 12% 15%, rgba(84, 216, 199, 0.13), transparent 28rem),
+        radial-gradient(circle at 88% 84%, rgba(134, 185, 255, 0.12), transparent 30rem),
+        #09111c;
+      color: var(--ink);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    main { height: 100vh; }
+
+    .slide {
+      display: none;
+      height: 100vh;
+      padding: clamp(2rem, 5vw, 5.5rem) clamp(2rem, 7vw, 7.5rem);
+      align-content: center;
+    }
+
+    .slide.active {
+      display: grid;
+      animation: arrive 240ms ease-out;
+    }
+
+    @keyframes arrive {
+      from { opacity: 0; transform: translateY(0.5rem); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .kicker {
+      color: var(--teal);
+      font-size: 0.82rem;
+      font-weight: 750;
+      letter-spacing: 0.16em;
+      margin: 0 0 1.2rem;
+      text-transform: uppercase;
+    }
+
+    h1, h2 {
+      font-family: Georgia, "Times New Roman", serif;
+      font-weight: 600;
+      letter-spacing: -0.035em;
+      line-height: 1.02;
+      margin: 0;
+      max-width: 18ch;
+    }
+
+    h1 { font-size: clamp(3.2rem, 8vw, 7.8rem); }
+    h2 { font-size: clamp(2.4rem, 5vw, 5.2rem); }
+
+    .lede {
+      color: var(--muted);
+      font-size: clamp(1.05rem, 1.8vw, 1.55rem);
+      line-height: 1.55;
+      margin: 1.8rem 0 0;
+      max-width: 62rem;
+    }
+
+    .grid {
+      display: grid;
+      gap: 1rem;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      margin-top: 2.2rem;
+      max-width: 75rem;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 1rem;
+      padding: 1.25rem 1.35rem;
+    }
+
+    .card h3 {
+      font-size: 1.03rem;
+      margin: 0 0 0.45rem;
+    }
+
+    .card p {
+      color: var(--muted);
+      line-height: 1.5;
+      margin: 0;
+    }
+
+    .severity {
+      display: inline-block;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.09em;
+      margin-bottom: 0.75rem;
+      padding: 0.35rem 0.62rem;
+      text-transform: uppercase;
+    }
+
+    .critical { background: rgba(255, 116, 116, 0.15); color: var(--red); }
+    .high { background: rgba(255, 189, 105, 0.15); color: var(--amber); }
+    .verified { background: rgba(84, 216, 199, 0.15); color: var(--teal); }
+    .blocked { background: rgba(134, 185, 255, 0.15); color: var(--blue); }
+
+    .evidence {
+      border-left: 3px solid var(--teal);
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.9rem;
+      line-height: 1.55;
+      margin-top: 1.3rem;
+      max-width: 70rem;
+      padding: 0.15rem 0 0.15rem 1rem;
+    }
+
+    .metric-row {
+      display: grid;
+      gap: 0.9rem;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      margin-top: 2.2rem;
+      max-width: 75rem;
+    }
+
+    .metric {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 1rem;
+      padding: 1.3rem;
+    }
+
+    .metric strong {
+      color: var(--teal);
+      display: block;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: clamp(2rem, 4vw, 3.8rem);
+      font-weight: 600;
+      line-height: 1;
+    }
+
+    .metric span {
+      color: var(--muted);
+      display: block;
+      line-height: 1.4;
+      margin-top: 0.55rem;
+    }
+
+    .checklist {
+      display: grid;
+      gap: 0.7rem;
+      list-style: none;
+      margin: 2rem 0 0;
+      max-width: 66rem;
+      padding: 0;
+    }
+
+    .checklist li {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 0.8rem;
+      color: var(--muted);
+      padding: 0.85rem 1rem;
+    }
+
+    .checklist b { color: var(--ink); }
+
+    .controls {
+      align-items: center;
+      bottom: 1.4rem;
+      display: flex;
+      gap: 0.7rem;
+      position: fixed;
+      right: 1.5rem;
+      z-index: 5;
+    }
+
+    button {
+      background: rgba(18, 27, 39, 0.9);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--ink);
+      cursor: pointer;
+      font: inherit;
+      min-height: 2.75rem;
+      min-width: 2.75rem;
+    }
+
+    button:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+
+    #counter {
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      min-width: 3.5rem;
+      text-align: center;
+    }
+
+    @media (max-width: 760px) {
+      body { overflow: auto; }
+      main { min-height: 100vh; }
+      .slide { height: auto; min-height: 100vh; }
+      .grid, .metric-row { grid-template-columns: 1fr; }
+      .controls { position: fixed; }
+    }
+
+    @media print {
+      body { overflow: visible; background: #09111c; }
+      .slide, .slide.active {
+        break-after: page;
+        display: grid;
+        height: 100vh;
+      }
+      .controls { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="slide active" aria-labelledby="title">
+      <div>
+        <p class="kicker">Published repository adversarial review</p>
+        <h1 id="title">Truth first, gates that bite</h1>
+        <p class="lede">
+          The audit traced published claims to generators, forced fail-open checks to turn red,
+          repaired correctness defects, regenerated the evidence, and removed public artifacts
+          that could not be reproduced honestly in this environment.
+        </p>
+      </div>
+    </section>
+
+    <section class="slide" aria-labelledby="claims-title">
+      <div>
+        <p class="kicker">Worst findings first</p>
+        <h2 id="claims-title">Published claims could outlive their evidence</h2>
+        <div class="grid">
+          <article class="card">
+            <span class="severity critical">Critical</span>
+            <h3>Incomplete ingestion could publish a zero</h3>
+            <p>A remote count failure could be mistaken for an empty source. The path now fails closed and refuses publication.</p>
+          </article>
+          <article class="card">
+            <span class="severity critical">Critical</span>
+            <h3>Summary artifacts trusted themselves</h3>
+            <p>Benchmark summaries were not recomputed from raw trials. The audit now rebuilds every cell and ablation from raw evidence.</p>
+          </article>
+          <article class="card">
+            <span class="severity high">High</span>
+            <h3>Number provenance missed common forms</h3>
+            <p>Signed values, scientific notation, magnitude words, and hyphenated units could escape review. File-scoped provenance now covers them.</p>
+          </article>
+          <article class="card">
+            <span class="severity high">High</span>
+            <h3>Stale visuals looked current</h3>
+            <p>Dashboard screenshots and exported diagrams contradicted the source. They were removed, and unmeasured exports are labeled as such.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" aria-labelledby="red-title">
+      <div>
+        <p class="kicker">Real red evidence</p>
+        <h2 id="red-title">The broken gates failed before repair</h2>
+        <ul class="checklist">
+          <li><b>Correctness suite:</b> selected adversarial tests failed against the original behavior, then passed after the fixes.</li>
+          <li><b>Benchmark determinism:</b> the full run produced multiple result digests for one query before deterministic decimal aggregation.</li>
+          <li><b>Documentation drift:</b> an inline Mermaid mutation passed the old checks, failed the new equality gate, then returned green after synchronization.</li>
+          <li><b>Publication safety:</b> failure injection now proves that incomplete incrementality probes and temporary-file failures cannot publish a false pass.</li>
+        </ul>
+        <p class="evidence">
+          Regeneration commands and exact artifact paths are recorded in docs/PROGRESS.md.
+          No synthetic replacement measurement was introduced.
+        </p>
+      </div>
+    </section>
+
+    <section class="slide" aria-labelledby="results-title">
+      <div>
+        <p class="kicker">Regenerated evidence</p>
+        <h2 id="results-title">Raw trials and derived reports agree</h2>
+        <div class="metric-row">
+          <div class="metric">
+            <strong>Audited</strong>
+            <span>every published raw benchmark trial</span>
+          </div>
+          <div class="metric">
+            <strong>Rebuilt</strong>
+            <span>every summary cell from raw trials</span>
+          </div>
+          <div class="metric">
+            <strong>Rebuilt</strong>
+            <span>every ablation row from raw trials</span>
+          </div>
+        </div>
+        <p class="evidence">
+          Source: reports/benchmarks/published_trials.jsonl, reports/benchmarks/summary.json,
+          and uv run python -m bench.audit. Report and figure regeneration was repeated and
+          verified byte-stable.
+        </p>
+      </div>
+    </section>
+
+    <section class="slide" aria-labelledby="verification-title">
+      <div>
+        <p class="kicker">Verification status</p>
+        <h2 id="verification-title">Offline quality gates are green</h2>
+        <div class="grid">
+          <article class="card">
+            <span class="severity verified">Verified</span>
+            <h3>Code and artifacts</h3>
+            <p>Tests, coverage, lint, formatting, types, lock consistency, number provenance, secret baseline, raw benchmark audit, and byte-stable regeneration pass.</p>
+          </article>
+          <article class="card">
+            <span class="severity blocked">Environment blocked</span>
+            <h3>External checks stay explicit</h3>
+            <p>Fresh dependency sync is blocked by DNS, Docker inspection is blocked by socket access, and upstream HEAD idempotency is recorded as not measured.</p>
+          </article>
+          <article class="card">
+            <span class="severity blocked">Owner action</span>
+            <h3>Public history needs review</h3>
+            <p>Historical commit messages contain prohibited AI attribution and forbidden punctuation. No history was rewritten because Git writes are disallowed.</p>
+          </article>
+          <article class="card">
+            <span class="severity verified">Truth preserved</span>
+            <h3>No placeholder wins</h3>
+            <p>Unsupported copied measurements were removed, unavailable exports are marked not measured, and the negative benchmark outcomes remain published.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" aria-labelledby="handoff-title">
+      <div>
+        <p class="kicker">Handoff</p>
+        <h2 id="handoff-title">Review the uncommitted repair set</h2>
+        <p class="lede">
+          Start with docs/PROGRESS.md for the commands, evidence, known blockers, and next action.
+          The stale generated images are recoverable from Git history if a later environment can
+          regenerate and verify replacements.
+        </p>
+        <p class="evidence">
+          No Git write command was run. All edits remain in the working tree for owner review.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <nav class="controls" aria-label="Slide controls">
+    <button id="previous" type="button" aria-label="Previous slide">&#8592;</button>
+    <span id="counter" aria-live="polite">1 / 6</span>
+    <button id="next" type="button" aria-label="Next slide">&#8594;</button>
+  </nav>
+
+  <script>
+    const slides = Array.from(document.querySelectorAll(".slide"));
+    const counter = document.querySelector("#counter");
+    let current = 0;
+
+    function show(index) {
+      current = (index + slides.length) % slides.length;
+      slides.forEach((slide, position) => {
+        slide.classList.toggle("active", position === current);
+      });
+      counter.textContent = `${current + 1} / ${slides.length}`;
+    }
+
+    document.querySelector("#previous").addEventListener("click", () => show(current - 1));
+    document.querySelector("#next").addEventListener("click", () => show(current + 1));
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowLeft") show(current - 1);
+      if (event.key === "ArrowRight" || event.key === " ") show(current + 1);
+      if (event.key === "Home") show(0);
+      if (event.key === "End") show(slides.length - 1);
+    });
+  </script>
+</body>
+</html>

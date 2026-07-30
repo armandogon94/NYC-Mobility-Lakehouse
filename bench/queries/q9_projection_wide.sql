@@ -5,16 +5,16 @@
 -- a REGRESSION verdict, and is written up in reports/RESULTS.md.
 SELECT
     count(*)              AS trips,
-    sum(total_amount)     AS c1,
-    sum(trip_miles)       AS c2,
-    sum(trip_seconds)     AS c3,
-    sum(base_fare)        AS c4,
-    sum(tips)             AS c5,
-    sum(tolls)            AS c6,
-    sum(surcharges)       AS c7,
-    sum(cbd_congestion_fee) AS c8,
-    sum(driver_pay)       AS c9,
-    sum(passenger_count)  AS c10,
+    sum(CAST(total_amount AS DECIMAL(18, 6))) AS c1,
+    sum(CAST(trip_miles AS DECIMAL(18, 6))) AS c2,
+    sum(CAST(trip_seconds AS DECIMAL(18, 6))) AS c3,
+    sum(CAST(base_fare AS DECIMAL(18, 6))) AS c4,
+    sum(CAST(tips AS DECIMAL(18, 6))) AS c5,
+    sum(CAST(tolls AS DECIMAL(18, 6))) AS c6,
+    sum(CAST(surcharges AS DECIMAL(18, 6))) AS c7,
+    sum(CAST(cbd_congestion_fee AS DECIMAL(18, 6))) AS c8,
+    sum(CAST(driver_pay AS DECIMAL(18, 6))) AS c9,
+    sum(CAST(passenger_count AS DECIMAL(18, 6))) AS c10,
     sum(pu_location_id)   AS c11,
     sum(do_location_id)   AS c12
 FROM {{backend_ref}}

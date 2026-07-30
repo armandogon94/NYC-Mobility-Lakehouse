@@ -220,25 +220,31 @@ def test_service_value_in_enum_rejects_an_unknown_service(con):
     assert rows[0] == 1
 
 
-# ── rule 13 (partition grain) ────────────────────────────────────────────────
-def test_trip_id_uniqueness_is_a_partition_grain_rule():
-    assert RULES["trip_id_unique_within_partition"].grain == "partition"
+# ── rule 13 (window grain) ───────────────────────────────────────────────────
+def test_trip_id_uniqueness_is_a_window_grain_rule():
+    assert RULES["trip_id_unique_within_partition"].grain == "window"
 
 
 def test_duplicate_trip_ids_are_counted(con):
     rows = con.execute(
-        "SELECT "
+        "WITH grouped AS ("
+        "SELECT *, count(*) OVER (PARTITION BY trip_id) AS _trip_id_group_size "
+        "FROM (SELECT 'x' AS trip_id UNION ALL SELECT 'x' UNION ALL SELECT 'y')"
+        ") SELECT "
         + failure_expression("trip_id_unique_within_partition", 2025, 6)
-        + " FROM (SELECT 'x' AS trip_id UNION ALL SELECT 'x' UNION ALL SELECT 'y')"
+        + " FROM grouped"
     ).fetchone()
-    assert rows[0] == 1, "three rows, two distinct ids => one surplus row"
+    assert rows[0] == 2, "both rows in the repeated fingerprint group must fail"
 
 
 def test_unique_trip_ids_report_zero(con):
     rows = con.execute(
-        "SELECT "
+        "WITH grouped AS ("
+        "SELECT *, count(*) OVER (PARTITION BY trip_id) AS _trip_id_group_size "
+        "FROM (SELECT 'x' AS trip_id UNION ALL SELECT 'y')"
+        ") SELECT "
         + failure_expression("trip_id_unique_within_partition", 2025, 6)
-        + " FROM (SELECT 'x' AS trip_id UNION ALL SELECT 'y')"
+        + " FROM grouped"
     ).fetchone()
     assert rows[0] == 0
 

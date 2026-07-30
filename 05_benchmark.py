@@ -4,11 +4,10 @@
 Single-process by design. Two concurrent benchmark processes measure each other,
 and one job at a time is a hard rule here.
 
-If this runs inside a container it prints a loud banner and tags every trial
-``environment=container``, so containerized trials can never be aggregated into a
-published summary: Docker Desktop for Mac routes bind-mount I/O through a
+If this runs inside a container it refuses before creating a trial sink or
+published output. Docker Desktop for Mac routes bind-mount I/O through a
 virtualization layer whose throughput is a fraction of host-native, and numbers
-from there would be both bad and unreproducible on Linux (ADR-0007).
+from there would be neither comparable nor reproducible on Linux (ADR-0007).
 
 Output
 ------
@@ -33,6 +32,7 @@ Usage
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import time
 from pathlib import Path
@@ -68,10 +68,8 @@ CONTAINER_BANNER = """
 ================================================================================
   WARNING: running inside a container.
 
-  Every trial in this run is tagged environment=container and is EXCLUDED from
-  reports/benchmarks/summary.json. Docker Desktop for Mac routes bind-mount I/O
-  through a virtualization layer whose throughput is a fraction of host-native,
-  so these numbers are neither good nor reproducible on Linux.
+  Published benchmarks are host-only. This command refuses before opening a
+  trial sink or writing reports/benchmarks/summary.json.
 
   Run the benchmark on the host. See docs/adr/0007-benchmarks-run-on-host-not-in-docker.md
 ================================================================================
@@ -81,6 +79,23 @@ CONTAINER_BANNER = """
 def _cell_key(query: str, backend: str, mode: str) -> str:
     """Stable identifier for one benchmark cell."""
     return f"{query}|{backend}|{mode}"
+
+
+def _validated_selection(raw: str | None, allowed: tuple[str, ...], label: str) -> tuple[str, ...]:
+    """Return a validated CLI subset without silently dropping bad values."""
+    selected = (
+        tuple(item.strip() for item in raw.split(",") if item.strip())
+        if raw is not None
+        else allowed
+    )
+    if not selected:
+        raise ValueError(f"{label} must contain at least one value")
+    if len(set(selected)) != len(selected):
+        raise ValueError(f"{label} contains duplicate values")
+    unknown = sorted(set(selected) - set(allowed))
+    if unknown:
+        raise ValueError(f"unknown {label}: {unknown}; allowed values are {list(allowed)}")
+    return selected
 
 
 def main(args: argparse.Namespace) -> int:
@@ -96,16 +111,22 @@ def main(args: argparse.Namespace) -> int:
     int
         Process exit code.
     """
-    ctx = build_context(args)
-    config = load_bench()
     env = environment_tag()
     if env == "container":
         print(CONTAINER_BANNER)
+        return 2
 
-    queries = tuple(args.queries.split(",")) if args.queries else config.queries
-    backends_wanted = tuple(args.backends.split(",")) if args.backends else config.backends
-    modes = tuple(args.modes.split(",")) if args.modes else config.modes
+    ctx = build_context(args)
+    config = load_bench()
+
+    queries = _validated_selection(args.queries, config.queries, "queries")
+    backends_wanted = _validated_selection(args.backends, config.backends, "backends")
+    modes = _validated_selection(args.modes, config.modes, "modes")
     repeats = args.repeats or config.repeats
+    if repeats < config.repeats:
+        raise ValueError(
+            f"repeats={repeats} is below the published protocol floor of {config.repeats}"
+        )
 
     if ctx.dry_run:
         print(
@@ -130,9 +151,9 @@ def main(args: argparse.Namespace) -> int:
         threads=ctx.scope.local_threads,
     ) as con:
         if "local_parquet_flat" in backends_wanted:
-            flat_bytes = materialise_flat(con, ctx.lake_root, force=ctx.force)
+            flat_bytes = materialise_flat(con, ctx.lake_root, ctx.scope)
         if "duckdb_native" in backends_wanted:
-            materialise_native(con, ctx.lake_root, force=ctx.force)
+            materialise_native(con, ctx.lake_root, ctx.scope)
             row = con.execute(
                 "SELECT estimated_size FROM duckdb_tables() WHERE table_name = ?",
                 [NATIVE_TABLE],
@@ -157,6 +178,7 @@ def main(args: argparse.Namespace) -> int:
                 key = _cell_key(query, backend.name, mode)
                 walls: list[float] = []
                 rows_out = 0
+                result_digests: set[str] = set()
                 bytes_read: int | None = None
                 peak = 0.0
                 try:
@@ -175,6 +197,7 @@ def main(args: argparse.Namespace) -> int:
                         sink.write(trial)
                         walls.append(trial.wall_ms)
                         rows_out = trial.rows_out
+                        result_digests.add(trial.result_digest)
                         bytes_read = trial.bytes_read
                         peak = max(peak, trial.process_peak_rss_gb_cumulative)
                 except Exception as exc:  # record the gap; never fake the cell
@@ -183,6 +206,11 @@ def main(args: argparse.Namespace) -> int:
                     print(f"  SKIP {key}: {reason}")
                     continue
 
+                if len(result_digests) != 1:
+                    raise RuntimeError(
+                        f"{key}: recorded repeats returned different result digests: "
+                        f"{sorted(result_digests)}"
+                    )
                 stats = summarise(
                     walls,
                     level=config.ci_level,
@@ -194,6 +222,7 @@ def main(args: argparse.Namespace) -> int:
                     "backend": backend.name,
                     "mode": mode,
                     "rows_out": rows_out,
+                    "result_digest": next(iter(result_digests)),
                     "bytes_read": bytes_read,
                     "process_peak_rss_gb_cumulative": round(peak, 4),
                     "on_disk_bytes": backend.on_disk_bytes,
@@ -204,6 +233,22 @@ def main(args: argparse.Namespace) -> int:
                     f"  {key:<52} n={stats['n']} p50={stats['p50']:.1f}ms "
                     f"p95={stats['p95']:.1f}ms bytes_read="
                     f"{bytes_read if bytes_read is not None else 'unavailable'}"
+                )
+
+    # Every backend for one query/mode must return the same values before latency
+    # can be compared. Equal row counts alone are not correctness evidence.
+    for query in queries:
+        for mode in modes:
+            comparable = [
+                cell for cell in cells.values() if cell["query"] == query and cell["mode"] == mode
+            ]
+            digests = {cell["result_digest"] for cell in comparable}
+            if len(digests) > 1:
+                by_backend = {
+                    str(cell["backend"]): str(cell["result_digest"]) for cell in comparable
+                }
+                raise RuntimeError(
+                    f"{query}|{mode}: benchmark backends returned different results: {by_backend}"
                 )
 
     # Speedup vs the remote baseline, where that baseline was actually measured.
@@ -227,10 +272,12 @@ def main(args: argparse.Namespace) -> int:
     def measure_ablation(ablation: Ablation) -> None:
         control = next((v for v in ablation.variants if v.is_control), ablation.variants[0])
         samples: dict[str, list[float]] = {}
+        result_digests: dict[str, set[str]] = {}
         details: dict[str, dict[str, Any]] = {}
         for variant in ablation.variants:
             walls: list[float] = []
             bytes_read: int | None = None
+            digests: set[str] = set()
             for trial in run_cell(
                 variant.query,
                 variant.backend,
@@ -247,15 +294,36 @@ def main(args: argparse.Namespace) -> int:
             ):
                 sink.write(trial)
                 walls.append(trial.wall_ms)
+                digests.add(trial.result_digest)
                 bytes_read = trial.bytes_read
+            if len(digests) != 1:
+                raise RuntimeError(
+                    f"{ablation.ablation_id}/{variant.label}: repeats returned "
+                    f"different result digests"
+                )
             samples[variant.label] = walls
+            result_digests[variant.label] = digests
             details[variant.label] = {
                 "bytes_read": bytes_read,
                 "on_disk_bytes": variant.on_disk_bytes,
                 "threads": variant.threads,
                 "query": variant.query,
                 "note": variant.note,
+                "result_digest": next(iter(digests)),
             }
+
+        digests_by_query: dict[str, set[str]] = {}
+        for variant in ablation.variants:
+            digests_by_query.setdefault(variant.query, set()).update(result_digests[variant.label])
+        mismatched = {
+            query: sorted(digests)
+            for query, digests in digests_by_query.items()
+            if len(digests) > 1
+        }
+        if mismatched:
+            raise RuntimeError(
+                f"{ablation.ablation_id}: storage variants returned different results: {mismatched}"
+            )
 
         control_walls = samples[control.label]
         for variant in ablation.variants:
@@ -350,13 +418,17 @@ def main(args: argparse.Namespace) -> int:
     elapsed = time.perf_counter() - started
     verdicts = [r["verdict"] for r in ablation_rows if r["verdict"]]
     # The run-id-stamped trial log stays local and gitignored; it accumulates one file
-    # per run. The trials that back the PUBLISHED summary are copied to a stable path
-    # that .gitignore un-ignores by name, so a fresh clone gets the observations and not
-    # only the conclusions. A run-id-dependent .gitignore rule would have to be edited
-    # by hand after every benchmark, which is how the raw trials went missing before.
+    # per run. The stable published snapshot is replaced atomically only after the run
+    # completes, so interruption cannot leave half a JSONL file behind.
     published_trials = PUBLISHED_TRIALS_PATH
     published_trials.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(sink.path, published_trials)
+    published_tmp = published_trials.with_suffix(f"{published_trials.suffix}.tmp")
+    try:
+        shutil.copyfile(sink.path, published_tmp)
+        os.replace(published_tmp, published_trials)
+    finally:
+        if published_tmp.exists():
+            published_tmp.unlink()
     raw_trials_sha256, raw_trials_line_count = raw_trials_metadata(published_trials)
     payload = {
         "run_meta": run_meta(
@@ -368,6 +440,8 @@ def main(args: argparse.Namespace) -> int:
             environment=env,
             bootstrap_resamples=config.bootstrap_resamples,
             ci_level=config.ci_level,
+            services=list(ctx.scope.services),
+            months=list(ctx.scope.months),
         ),
         "protocol": {
             "repeats": repeats,

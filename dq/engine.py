@@ -99,7 +99,12 @@ def _measure_partition(
         f"({failure_expression(rule.rule_id, year, month)}) AS f_{index}"
         for index, rule in enumerate(applicable)
     ]
-    sql = f"SELECT {', '.join(projections)} FROM read_parquet('{path}')"  # noqa: S608
+    sql = (
+        "WITH measured AS ("  # noqa: S608, all fragments are repository-computed SQL
+        "SELECT *, count(*) OVER (PARTITION BY trip_id) AS _trip_id_group_size "
+        f"FROM read_parquet('{path}')"
+        f") SELECT {', '.join(projections)} FROM measured"
+    )
     row = con.execute(sql).fetchone()
     if row is None:
         return 0, []
@@ -139,13 +144,14 @@ def error_predicate_sql(service: str, config: DQConfig, year: int, month: int) -
     Returns
     -------
     str
-        SQL that is TRUE for a row which passes every ERROR rule. Partition-grain
-        rules are excluded: a duplicate is a property of the set, not of a row.
+        SQL that is TRUE for a row which passes every filterable ERROR rule.
+        Window-grain rules require the caller to provide their documented helper
+        columns.
     """
     parts = [
         f"({predicate(rule.rule_id, year, month)})"
         for rule in error_rules(config, service)
-        if RULES[rule.rule_id].grain == "row"
+        if RULES[rule.rule_id].grain in {"row", "window"}
     ]
     return " AND ".join(parts) if parts else "true"
 
@@ -235,17 +241,17 @@ def _quarantine_partition(
         f"CASE WHEN NOT coalesce(({predicate(rule.rule_id, year, month)}), false) "
         f"THEN '{rule.rule_id}' END"
         for rule in error_rules(config, service)
-        if RULES[rule.rule_id].grain == "row"
+        if RULES[rule.rule_id].grain in {"row", "window"}
     )
     failed_expr = f"array_to_string(list_filter([{failed_rules}], x -> x IS NOT NULL), ',')"
 
     con.execute(
-        "DELETE FROM gold.quarantine_trip WHERE service = ? AND year = ? AND month = ?",
-        [service, year, month],
-    )
-    con.execute(
         f"""
-        INSERT INTO gold.quarantine_trip
+        CREATE OR REPLACE TEMP TABLE _quarantine_next AS
+        WITH measured AS (
+          SELECT *, count(*) OVER (PARTITION BY trip_id) AS _trip_id_group_size
+          FROM read_parquet('{path}')
+        )
         SELECT trip_id, service, {year} AS year, {month} AS month, pickup_ts, dropoff_ts,
                pu_location_id, do_location_id, trip_miles, trip_seconds, base_fare, tips,
                tolls, surcharges, cbd_congestion_fee, total_amount, driver_pay,
@@ -253,10 +259,23 @@ def _quarantine_partition(
                {failed_expr} AS failed_rules,
                '{run_id}' AS run_id,
                now() AS quarantined_at
-        FROM read_parquet('{path}')
+        FROM measured
         WHERE NOT coalesce(({keep}), false)
         """  # noqa: S608
     )
+    try:
+        con.execute("BEGIN TRANSACTION")
+        con.execute(
+            "DELETE FROM gold.quarantine_trip WHERE service = ? AND year = ? AND month = ?",
+            [service, year, month],
+        )
+        con.execute("INSERT INTO gold.quarantine_trip SELECT * FROM _quarantine_next")
+        con.execute("COMMIT")
+    except BaseException:
+        con.execute("ROLLBACK")
+        raise
+    finally:
+        con.execute("DROP TABLE IF EXISTS _quarantine_next")
     result = con.execute(
         "SELECT count(*) FROM gold.quarantine_trip WHERE service = ? AND year = ? AND month = ?",
         [service, year, month],

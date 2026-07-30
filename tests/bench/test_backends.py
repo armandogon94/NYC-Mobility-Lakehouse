@@ -27,13 +27,16 @@ def _scope(name: str = "smoke"):
 
 
 def test_hive_relation_exposes_the_partition_keys_as_integers(tmp_path):
-    relation = hive_relation(tmp_path)
+    relation = hive_relation(tmp_path, _scope())
 
     assert "hive_partitioning=true" in relation
     assert "union_by_name=true" in relation
     assert "CAST(year AS INTEGER)" in relation
     assert "CAST(month AS INTEGER)" in relation
     assert str(tmp_path / "silver") in relation
+    assert "service IN ('yellow', 'green', 'fhvhv')" in relation
+    assert "CAST(year AS INTEGER) = 2025" in relation
+    assert "CAST(month AS INTEGER) = 6" in relation
 
 
 def test_flat_relation_has_no_partition_keys_in_the_path(tmp_path):
@@ -77,8 +80,9 @@ def test_a_multi_month_scope_derives_year_and_month_from_the_pickup_timestamp():
 
     relation = remote_relation(scope, load_sources())
 
-    assert "extract('year' FROM pickup_ts)" in relation
-    assert "extract('month' FROM pickup_ts)" in relation
+    assert "2025 AS year, 5 AS month" in relation
+    assert "2025 AS year, 6 AS month" in relation
+    assert "extract('year' FROM pickup_ts)" not in relation
 
 
 def test_build_backends_returns_them_in_the_order_requested(tmp_path):

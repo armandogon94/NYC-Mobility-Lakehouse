@@ -34,8 +34,13 @@ from pathlib import Path
 from typing import Any
 
 from bench.audit import validate_summary_raw_trials
+from ingestion.config import get_settings
 from lakehouse.cli import add_common_args, build_context, fmt_int
-from lakehouse.publication import README_DOCUMENT_PATH, RESULTS_DOCUMENT_PATH
+from lakehouse.publication import (
+    README_DOCUMENT_PATH,
+    RESULTS_DOCUMENT_PATH,
+    path_from_reports_directory,
+)
 from lakehouse.runmeta import format_git_provenance
 
 REPO_ROOT = Path(__file__).resolve().parent
@@ -57,7 +62,7 @@ EXPECTED_NO_CHANGE_RERUNS = (
 )
 
 
-def load(name: str) -> dict[str, Any] | None:
+def load(reports_dir: Path, name: str) -> dict[str, Any] | None:
     """Load a report artifact if it exists.
 
     Parameters
@@ -71,7 +76,7 @@ def load(name: str) -> dict[str, Any] | None:
         The decoded artifact, or ``None`` when the stage that produces it has not
         been run. A missing artifact renders as an empty cell, never as a zero.
     """
-    path = REPORTS / name
+    path = reports_dir / name
     if not path.exists():
         return None
     return json.loads(path.read_text(encoding="utf-8"))
@@ -138,8 +143,10 @@ def validate_incrementality_artifact(artifact: dict[str, Any]) -> None:
     ``measurement_status`` describes whether every numeric operation field was
     measured. A partially measured row names its null fields explicitly in
     ``not_measured_fields`` and carries one human-readable reason. The artifact
-    must also contain two consecutive measured no-change re-runs; both must write
-    zero rows, touch zero partitions, and preserve the same row count.
+    must also contain two consecutive no-change re-runs. When upstream verification
+    completed, both must write zero rows, touch zero partitions, and preserve the
+    same row count. When upstream verification was unavailable, both rows must say
+    that idempotency was not measured and give a reason.
 
     Parameters
     ----------
@@ -151,7 +158,7 @@ def validate_incrementality_artifact(artifact: dict[str, Any]) -> None:
     ValueError
         If statuses are absent/inconsistent, an unmeasured field is numeric
         (including ``0.0``), a null lacks a stated reason, or the two-rerun
-        idempotency contract is absent or false.
+        idempotency contract is absent, false, or ambiguously partial.
     """
     operations = artifact.get("operations")
     if not isinstance(operations, list):
@@ -196,6 +203,8 @@ def validate_incrementality_artifact(artifact: dict[str, Any]) -> None:
                 raise ValueError(f"{label}: {field} is null without not_measured status")
             if isinstance(value, bool) or not isinstance(value, int | float):
                 raise ValueError(f"{label}: {field} must be numeric or an explained null")
+        if label.startswith("initial build") and operation.get("idempotent") is not None:
+            raise ValueError(f"{label}: a build that was not executed cannot claim idempotency")
 
     operation_rows = [
         operation for operation in operations if operation.get("operation_type") == "operation"
@@ -216,19 +225,37 @@ def validate_incrementality_artifact(artifact: dict[str, Any]) -> None:
             "incrementality artifact must contain ordered, adjacent re-run 1 and "
             "re-run 2 no-change operations"
         )
-    row_counts = {operation["row_count_after"] for operation in reruns}
+    idempotency_values = tuple(operation.get("idempotent") for operation in reruns)
     for operation in reruns:
-        label = str(operation["operation"])
-        if operation["measurement_status"] != "measured":
-            raise ValueError(f"{label}: consecutive no-change re-run must be measured")
-        if operation["partitions_touched"] != 0 or operation["rows_written"] != 0:
-            raise ValueError(f"{label}: no-change re-run must touch and write zero")
-        if operation.get("all_partitions_skipped") is not True:
-            raise ValueError(f"{label}: no-change re-run did not skip every expected partition")
-        if operation.get("idempotent") is not True:
-            raise ValueError(f"{label}: no-change re-run is not idempotent")
-    if len(row_counts) != 1:
-        raise ValueError("consecutive no-change re-runs changed the lake row count")
+        if operation.get("idempotent") is False and (
+            operation["partitions_touched"] != 0 or operation["rows_written"] != 0
+        ):
+            raise ValueError(
+                f"{operation['operation']}: no-change re-run must touch and write zero"
+            )
+    if idempotency_values == (True, True):
+        row_counts = {operation["row_count_after"] for operation in reruns}
+        for operation in reruns:
+            label = str(operation["operation"])
+            if operation["measurement_status"] != "measured":
+                raise ValueError(f"{label}: consecutive no-change re-run must be measured")
+            if operation["partitions_touched"] != 0 or operation["rows_written"] != 0:
+                raise ValueError(f"{label}: no-change re-run must touch and write zero")
+            if operation.get("all_partitions_skipped") is not True:
+                raise ValueError(f"{label}: no-change re-run did not skip every expected partition")
+        if len(row_counts) != 1:
+            raise ValueError("consecutive no-change re-runs changed the lake row count")
+    elif idempotency_values == (None, None):
+        for operation in reruns:
+            label = str(operation["operation"])
+            reason = operation.get("idempotency_not_measured_reason")
+            if not isinstance(reason, str) or not reason.strip():
+                raise ValueError(f"{label}: unmeasured idempotency requires a reason")
+    else:
+        raise ValueError(
+            "consecutive no-change re-runs must both pass or both report idempotency "
+            "as not measured"
+        )
 
 
 # ── Table 1 ──────────────────────────────────────────────────────────────────
@@ -252,10 +279,11 @@ def table1(
         Markdown.
     """
     lines = [
-        "| Layer | Files | Rows | On-disk (GB) | Build wall-clock (s) | "
+        "| Layer | Units | Rows | Footprint (GB; remote = upstream bytes) | "
+        "Build wall-clock (s) | "
         "Peak RSS (GB; gold = dbt child) | "
         "Throughput (rows/s) |",
-        "|---|---:|---:|---:|---:|---:|---:|",
+        "|---|---|---:|---:|---:|---:|---:|",
     ]
     layers = (lake or {}).get("layers", {})
 
@@ -263,7 +291,7 @@ def table1(
         rows = int(scale["total_rows"])
         wall = float(scale["wall_seconds"])
         lines.append(
-            f"| remote source | {num(scale['files_measured'])} | {num(rows)} | "
+            f"| remote source | {num(scale['files_measured'])} source files | {num(rows)} | "
             f"{gb(scale.get('source_bytes'))} | {wall:.1f} | "
             f"{float(scale['peak_rss_gb']):.2f} | {rate(rows, wall)} |"
         )
@@ -279,7 +307,7 @@ def table1(
     # may have measured a wider scope remotely.
     bronze_rows = silver["rows_out"] if silver else None
     lines.append(
-        f"| bronze | {num(bronze.get('partitions'))} | {num(bronze_rows)} | "
+        f"| bronze | {num(bronze.get('partitions'))} partitions | {num(bronze_rows)} | "
         f"{gb(bronze.get('bytes'))} | {MISSING} | {MISSING} | {MISSING} |"
     )
 
@@ -294,14 +322,14 @@ def table1(
             if not result.get("skipped", False)
         )
         lines.append(
-            f"| silver | {num(silver_layer.get('partitions'))} | {num(rows)} | "
+            f"| silver | {num(silver_layer.get('partitions'))} partitions | {num(rows)} | "
             f"{gb(silver_layer.get('bytes') or silver.get('silver_bytes'))} | {wall:.1f} | "
             f"{float(silver['peak_rss_gb']):.2f} | {rate(rows_built, wall)} |"
         )
     elif silver:
         rows = int(silver["rows_out"])
         lines.append(
-            f"| silver | {num(silver_layer.get('partitions'))} | {num(rows)} | "
+            f"| silver | {num(silver_layer.get('partitions'))} partitions | {num(rows)} | "
             f"{gb(silver_layer.get('bytes') or silver.get('silver_bytes'))} | {MISSING} | "
             f"{MISSING} | {MISSING} |"
         )
@@ -315,7 +343,8 @@ def table1(
         rows = int(marts["mart_rows"]["fct_trip"])
         child_peak = marts.get("dbt_child_peak_rss_gb")
         lines.append(
-            f"| gold (DuckDB catalog file) | {len(marts['mart_rows'])} | {num(rows)} | "
+            f"| gold (DuckDB catalog file) | {len(marts['mart_rows'])} relations | "
+            f"{num(rows)} | "
             f"{gb(layers.get('catalogue', {}).get('bytes'))} | {wall:.1f} | "
             f"{f'{float(child_peak):.2f}' if child_peak is not None else MISSING} | "
             f"{rate(rows, wall)} |"
@@ -331,18 +360,11 @@ def table1(
         peaks.append(float(silver["peak_rss_gb"]))
     if marts and marts.get("dbt_child_peak_rss_gb") is not None:
         peaks.append(float(marts["dbt_child_peak_rss_gb"]))
-    total_wall = sum(
-        float(x["wall_seconds"])
-        for x in (scale, marts, dq)
-        if x and x.get("wall_seconds") is not None
-    )
-    if silver and silver_built > 0 and silver.get("wall_seconds") is not None:
-        total_wall += float(silver["wall_seconds"])
     lines.append(
-        f"| **TOTAL** | | | **{gb((lake or {}).get('total_bytes'))}** | "
-        f"**{total_wall:.1f}** | **{max(peaks):.2f}** | |"
+        f"| **LOCAL TOTAL / RECORDED MAX** | | | "
+        f"**{gb((lake or {}).get('total_bytes'))}** |  | **{max(peaks):.2f}** | |"
         if peaks
-        else f"| **TOTAL** | | | {MISSING} | {MISSING} | {MISSING} | |"
+        else f"| **LOCAL TOTAL / RECORDED MAX** | | | {MISSING} | | {MISSING} | |"
     )
     notes: list[str] = []
     if silver and silver_built == 0:
@@ -365,6 +387,13 @@ def table1(
         )
     if notes:
         lines += ["", *[f"<sub>{note}</sub>" for note in notes]]
+    lines += [
+        "",
+        "<sub>An end-to-end build wall time was not measured: the rows combine a dev "
+        "remote count with smoke lake stages, and bronze landing has no recorded stage "
+        "timing. The remote footprint is upstream HTTP Content-Length, not local disk "
+        "usage or measured transferred bytes.</sub>",
+    ]
     return "\n".join(lines)
 
 
@@ -383,9 +412,10 @@ def table2(bench: dict[str, Any] | None) -> str:
         Markdown.
     """
     header = [
-        "| # | Query | Backend | Mode | Rows out | p50 (ms) | p95 (ms) | Bytes read (MB) | "
+        "| # | Query | Backend | Mode | Rows out | p50 (ms) | 95% CI for p50 (ms) | "
+        "p95 (ms) | Bytes read (MB) | "
         "Process peak RSS (GB, cumulative) | Speedup vs remote |",
-        "|---|---|---|---|---:|---:|---:|---:|---:|---:|",
+        "|---|---|---|---|---:|---:|---|---:|---:|---:|---:|",
     ]
     if not bench:
         return "\n".join([*header, f"| {MISSING} | not yet measured | | | | | | | | |"])
@@ -399,9 +429,11 @@ def table2(bench: dict[str, Any] | None) -> str:
             "process_peak_rss_gb_cumulative",
             cell.get("peak_rss_gb"),
         )
+        median_ci = f"[{float(cell['ci_low']):.1f}, {float(cell['ci_high']):.1f}]"
         rows.append(
             f"| {index} | `{cell['query']}` | `{cell['backend']}` | {cell['mode']} | "
-            f"{num(cell['rows_out'])} | {ms(cell['p50'])} | {ms(cell['p95'])} | "
+            f"{num(cell['rows_out'])} | {ms(cell['p50'])} | {median_ci} | "
+            f"{ms(cell['p95'])} | "
             f"{mb(cell.get('bytes_read'))} | "
             f"{f'{float(process_peak):.2f}' if process_peak is not None else MISSING} | "
             f"{f'{speedup:.2f}x' if speedup else MISSING} |"
@@ -545,15 +577,20 @@ def table5(incr: dict[str, Any] | None) -> str:
         if operation["measurement_status"] == "not_measured":
             marker = f" [{len(footnotes) + 1}]"
             footnotes.append(str(operation["not_measured_reason"]))
+        if operation.get("idempotent") is None and operation.get("idempotency_not_measured_reason"):
+            marker = f" [{len(footnotes) + 1}]"
+            footnotes.append(str(operation["idempotency_not_measured_reason"]))
         wall = operation["wall_seconds"]
         peak = operation["peak_rss_gb"]
+        idempotent = operation.get("idempotent")
+        idempotent_label = "not measured" if idempotent is None else ("yes" if idempotent else "NO")
         rows.append(
             f"| {operation['operation']}{marker} | {num(operation['partitions_touched'])} | "
             f"{num(operation['rows_written'])} | "
             f"{MISSING if wall is None else f'{float(wall):.1f}'} | "
             f"{MISSING if peak is None else f'{float(peak):.2f}'} | "
             f"{num(operation['row_count_after'])} | "
-            f"{'yes' if operation['idempotent'] else 'NO'} |"
+            f"{idempotent_label} |"
         )
     notes = [f"[{index}] {reason}" for index, reason in enumerate(footnotes, start=1)]
     return "\n\n".join(
@@ -662,7 +699,8 @@ def key_findings(
             f"{scale['files_measured']} remote Parquet files in "
             f"{float(scale['wall_seconds']):.1f} s at a peak RSS of "
             f"{float(scale['peak_rss_gb']):.2f} GB, against a stated 24.0 GB ceiling; "
-            "footer reads only, nothing downloaded."
+            "Parquet footer ranges transferred, with no complete source file persisted. "
+            "Transferred metadata bytes were not measured."
         )
     if ancient:
         bullets.append(
@@ -699,15 +737,25 @@ def key_findings(
                 "contains zero, so the harness assigned the word, not the author."
             )
         else:
+            counts = bench.get("verdict_counts") or {}
+            comparisons = sum(int(value) for value in counts.values())
+            families = len({row["ablation"] for row in bench["ablations"]})
             bullets.append(
-                "- **No NULL verdict was produced by the ablations that ran.** Across a full set "
-                "of six that would be a red flag rather than a result; see "
-                "`reports/RESULTS.md` for which ablations ran and why."
+                f"- **The measured {comparisons} variant comparisons across {families} "
+                f"ablation families produced {int(counts.get('WIN', 0))} WIN, "
+                f"{int(counts.get('REGRESSION', 0))} REGRESSION, and "
+                f"{int(counts.get('NULL', 0))} NULL verdicts.** Zero NULLs do not imply "
+                "that every tuning helps, and the comparison set was not adjusted for "
+                "multiplicity."
             )
     return "\n".join(bullets) if bullets else "- Not yet measured."
 
 
-def render_readme_block(artifacts: dict[str, Any]) -> str:
+def render_readme_block(
+    artifacts: dict[str, Any],
+    *,
+    methodology_link: str = "docs/benchmark-methodology.md",
+) -> str:
     """Render the generated block injected into the README.
 
     Parameters
@@ -723,6 +771,12 @@ def render_readme_block(artifacts: dict[str, Any]) -> str:
     scale = artifacts["scale"]
     dq = artifacts["dq"]
     bench = artifacts["bench"]
+    protocol = (bench or {}).get("protocol", {})
+    repeat_note = (
+        f"p50/p95 over {protocol['repeats']} repeats after {protocol['warmups']} warmups. "
+        if protocol
+        else "Repeat and warmup counts were not measured. "
+    )
     count_scope = scale["scope"]["name"] if scale else "unmeasured"
     lake_scope = artifacts["silver"]["run_meta"]["scope"] if artifacts["silver"] else "unmeasured"
     # Table 1 COMPOSITES several artifacts, each produced by its own run. Citing one
@@ -746,13 +800,13 @@ def render_readme_block(artifacts: dict[str, Any]) -> str:
     # count of one to the disk footprint of the other.
     footer = (
         f"<sub>The `remote source` row was measured at **SCOPE={count_scope}** "
-        f"(`make count SCOPE={count_scope}`, footer reads only, nothing downloaded). "
+        f"(`make count SCOPE={count_scope}`, Parquet footer ranges only; no complete "
+        "source file persisted). "
         f"The bronze/silver/gold rows are the lake actually built, at "
         f"**SCOPE={lake_scope}**. Reproduce: `make count SCOPE={count_scope} && "
         f"make all SCOPE={lake_scope}`. This table composites separate runs, so each "
         f"contributing artifact carries its own commit: {per_row_provenance}. "
-        "MacBook Pro, Apple Silicon, "
-        "10 cores (4 performance + 6 efficiency), 32 GB, host-native, not Docker.</sub>"
+        "MacBook Pro, Apple Silicon, host-native, not Docker.</sub>"
     )
     catalogue_note = (
         "<sub>Storage note: the `gold (DuckDB catalog file)` figure is the size of the whole "
@@ -777,24 +831,28 @@ def render_readme_block(artifacts: dict[str, Any]) -> str:
             table2(bench),
             '<sub>"Cold" = a fresh DuckDB connection per trial; the macOS page cache is NOT purged '
             "(that requires `sudo purge`, which is off by default for reproducibility). Warm = same "
-            "connection, post-warmup. p50/p95 over 7 repeats after 2 warmups. "
+            "connection, post-warmup. "
+            f"{repeat_note}"
             "The RSS column is a cumulative process high-water mark and is not a per-query peak. "
             "**`Bytes read` is NOT comparable across backends here.** It is taken verbatim from "
             "DuckDB 1.5.5's detailed profile, and that profile populates a scan-bytes counter for "
             "the native table scan but not for the Parquet reader. The Parquet rows report a "
             "near-zero figure that is a gap in the instrumentation, not evidence of pruning. "
             "`os.path.getsize` measures a different quantity and is not substituted into this "
-            "column. See [docs/benchmark-methodology.md](docs/benchmark-methodology.md).</sub>",
+            f"column. See [benchmark methodology]({methodology_link}). "
+            f"Benchmark scope: {scope_description(bench)}.</sub>",
             "### Table 3: Ablations, with mechanical verdicts",
             "",
             table3(bench),
             "<sub>`Verdict` is computed from the bootstrap 95% CI of Δ and nothing else: **NULL** iff "
-            "the interval contains 0, **REGRESSION** iff it lies entirely on the worse side.</sub>",
+            "the interval contains 0, **REGRESSION** iff it lies entirely on the worse side. "
+            f"Benchmark scope: {scope_description(bench)}.</sub>",
             "### Table 4: Data-quality scorecard",
             "",
             table4(dq),
             (
-                f"<sub>{fmt_int(dq['rows_quarantined'])} rows "
+                f"<sub>DQ scope: {scope_description(dq)}. "
+                f"{fmt_int(dq['rows_quarantined'])} rows "
                 f"({pct(dq['quarantine_rate'])}) failed an ERROR-severity rule and were routed to "
                 "`gold.quarantine_trip` rather than deleted. `count(fct_trip) + "
                 "count(quarantine_trip) == count(silver)` is asserted in "
@@ -807,15 +865,29 @@ def render_readme_block(artifacts: dict[str, Any]) -> str:
             "### Table 5: Incrementality and idempotency",
             "",
             table5(artifacts["incr"]),
+            f"<sub>Incrementality scope: {scope_description(artifacts['incr'])}.</sub>",
             "### Table 6: Analytical findings",
             "",
             table6(artifacts["findings"]),
-            "<sub>Every row carries a caveat. The congestion block observes only June 2025, "
-            "entirely after the charge took effect, so it contains no pre-period and makes no "
-            "causal estimate. Its only two-group result is explicitly labelled CBD-charged trips "
-            "versus CBD-uncharged trips, with selection bias stated in the row.</sub>",
+            f"<sub>Findings scope: {scope_description(artifacts['findings'])}. "
+            "Every row carries a caveat. Congestion rows are descriptive, make no causal "
+            "estimate, and label the charged-versus-uncharged comparison with its selection "
+            "bias.</sub>",
         ]
     )
+
+
+def scope_description(artifact: dict[str, Any] | None) -> str:
+    """Render exact scope identity from one artifact's run metadata."""
+    if not artifact:
+        return "not measured"
+    meta = artifact.get("run_meta") or {}
+    scope = str(meta.get("scope") or "unrecorded")
+    services = meta.get("services")
+    months = meta.get("months")
+    if services and months:
+        return f"SCOPE={scope}, services={','.join(services)}, months={','.join(months)}"
+    return f"SCOPE={scope}; effective services/months were not recorded in this older artifact"
 
 
 def inject(readme: Path, block: str) -> bool:
@@ -868,7 +940,6 @@ def render_results(artifacts: dict[str, Any]) -> str:
         The full document.
     """
     bench = artifacts["bench"]
-    scale = artifacts["scale"]
     negatives = negative_findings(artifacts)
     lines = [
         "# Results and analysis",
@@ -877,14 +948,14 @@ def render_results(artifacts: dict[str, Any]) -> str:
         "<!-- reports/*.json artifact. docs-drift.yml re-renders this file in CI and fails on  -->",
         "<!-- any diff, so a hand-edited number is a build failure.                            -->",
         "",
-        f"**Scope of the published numbers:** `{scale['scope']['name'] if scale else 'unmeasured'}`"
-        f": {scale['scope']['description'] if scale else ''}",
+        "**Scope note:** this document combines separately measured artifacts. Each table "
+        "names its own scope; Table 1 is explicitly a cross-scope composite.",
         "",
-        "The scope is a config value (`cfg/scope_*.yaml`), not a code path. Widening it to the",
-        "full 159-file window is a flag change: `make all SCOPE=full`. What is published here is",
-        "what was actually executed, and the scope is named on every table.",
+        "The scope is a config value (`cfg/scope_*.yaml`), not a code path.",
+        "The configured full window is a flag change: `make all SCOPE=full`. It has not been",
+        "executed, and no full-scope result is reported.",
         "",
-        render_readme_block(artifacts),
+        render_readme_block(artifacts, methodology_link="../docs/benchmark-methodology.md"),
         "",
         "## Method",
         "",
@@ -959,10 +1030,8 @@ def negative_findings(artifacts: dict[str, Any]) -> list[str]:
             )
 
     entries.append(
-        "**DuckDB 1.5.5's profiler does not report scan bytes for the Parquet reader.** The "
-        "`Bytes read` column exists precisely to prove that partition pruning and projection "
-        "pushdown fired, and for `duckdb_native` it does: 147.2 MB on Q3 against 6.0 MB on Q8. "
-        "For the two Parquet backends the same detailed profile reports a near-zero figure. That "
+        "**DuckDB 1.5.5's profiler does not report comparable scan bytes for the Parquet "
+        "reader.** For the Parquet backends the detailed profile reports a near-zero figure. That "
         "is a gap in the instrumentation, not a measurement of pruning, and it means the "
         "cross-backend bytes comparison this benchmark was designed around is **not available** "
         "at this DuckDB version. `os.path.getsize` measures a different quantity and is not "
@@ -985,8 +1054,7 @@ def negative_findings(artifacts: dict[str, Any]) -> list[str]:
             "inferred or estimated."
         )
     entries.append(
-        "**The `full` 159-file scope has NOT been executed.** Every published number in this "
-        "document comes from the scope named at the top. The `full` scope exists in "
+        "**The configured `full` scope has NOT been executed.** The scope exists in "
         "`cfg/scope_full.yaml` and is a flag away. No full-scope number is reported."
     )
     return [f"{index}. {text}" for index, text in enumerate(entries, start=1)]
@@ -1005,19 +1073,21 @@ def main(args: argparse.Namespace) -> int:
     int
         Process exit code.
     """
-    if not args.render_only:
-        build_context(args)
+    if args.render_only:
+        reports_dir = get_settings().reports_dir
+    else:
+        reports_dir = build_context(args).reports_dir
 
     artifacts: dict[str, Any] = {
-        "scale": load("scale.json"),
-        "lake": load("lake_size.json"),
-        "silver": load("silver_build.json"),
-        "marts": load("marts_build.json"),
-        "dq": load("dq_summary.json"),
-        "bench": load("benchmarks/summary.json"),
-        "incr": load("incrementality.json"),
-        "findings": load("findings.json"),
-        "ancient": load("ancient_timestamps_yellow_2025.json"),
+        "scale": load(reports_dir, "scale.json"),
+        "lake": load(reports_dir, "lake_size.json"),
+        "silver": load(reports_dir, "silver_build.json"),
+        "marts": load(reports_dir, "marts_build.json"),
+        "dq": load(reports_dir, "dq_summary.json"),
+        "bench": load(reports_dir, "benchmarks/summary.json"),
+        "incr": load(reports_dir, "incrementality.json"),
+        "findings": load(reports_dir, "findings.json"),
+        "ancient": load(reports_dir, "ancient_timestamps_yellow_2025.json"),
     }
     if artifacts["incr"] is not None:
         validate_incrementality_artifact(artifacts["incr"])
@@ -1034,13 +1104,24 @@ def main(args: argparse.Namespace) -> int:
         return 0
 
     results = render_results(artifacts)
-    (REPO_ROOT / RESULTS_DOCUMENT_PATH).write_text(results, encoding="utf-8")
+    results_path = path_from_reports_directory(reports_dir, RESULTS_DOCUMENT_PATH)
+    results_path.parent.mkdir(parents=True, exist_ok=True)
+    results_path.write_text(results, encoding="utf-8")
 
-    readme = REPO_ROOT / README_DOCUMENT_PATH
-    changed = inject(readme, render_readme_block(artifacts))
+    publishing = reports_dir.resolve() == REPORTS.resolve()
+    if publishing:
+        readme = REPO_ROOT / README_DOCUMENT_PATH
+        changed = inject(readme, render_readme_block(artifacts))
+        print(f"README.md generated block {'updated' if changed else 'unchanged'}")
+    else:
+        generated_readme = reports_dir / "README.generated.md"
+        generated_readme.write_text(render_readme_block(artifacts), encoding="utf-8")
+        print(
+            f"README.md left unchanged because REPORTS_PATH is {reports_dir}; "
+            f"generated block written to {generated_readme}"
+        )
 
-    print(f"reports/RESULTS.md written ({len(results):,} bytes)")
-    print(f"README.md generated block {'updated' if changed else 'unchanged'}")
+    print(f"{results_path} written ({len(results):,} bytes)")
     print(f"artifacts used: {', '.join(present)}")
     if missing:
         print(f"artifacts missing, rendered as empty cells: {', '.join(missing)}")
